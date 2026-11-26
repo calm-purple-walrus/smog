@@ -33,10 +33,6 @@ and warning it prints the policy or gate name, the first paragraph of its docstr
 and the finding. Use `--filter all` to include passed checks and other measurement results. Use `--log`
 to list individual diagnostic warnings below the report.
 
-Use `--json` for machine-readable output. Standard output contains one JSON object with the exit code,
-measurements, grouped findings, and diagnostic warnings. The same filters apply. Numeric measurements
-keep their precision. Use `--filter all` to include every computed measurement.
-
 ## Further reading
 
 - [Product requirements](docs/prd.md)

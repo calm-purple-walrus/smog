@@ -1,14 +1,11 @@
 """The `smog` command."""
 
 import argparse
-import os
 import sys
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager, nullcontext, redirect_stdout
+from collections.abc import Sequence
 from pathlib import Path
 
 from smog.adapters.console import Console
-from smog.adapters.json_report import show_json
 from smog.application.workflows import Run
 from smog.domain.codebase import CodebaseName
 from smog.domain.errors import DomainError
@@ -24,27 +21,9 @@ _COULD_NOT_RUN = 2
 """The exit status of a run that did not get to call the policies or gates."""
 
 _USAGE = """\
-smog policy [--head=<folder or revision>] [--filter=<block, warn or all>] [--log] [--json] <smog script>
-       smog gate [--head=<folder or revision>] [--base=<folder or revision>] [--filter=<block, warn or all>] [--log] [--json] <smog script>
-       smog [--head=<folder or revision>] [--base=<folder or revision>] [--filter=<block, warn or all>] [--log] [--json] <smog script>"""
-
-
-@contextmanager
-def _diagnostics_to_stderr() -> Generator[None]:
-    """Keep Python prints, native writes, and inherited subprocess stdout out of the JSON report."""
-    if sys.stdout is not sys.__stdout__:
-        with redirect_stdout(sys.stderr):
-            yield
-        return
-    sys.stdout.flush()
-    saved = os.dup(1)
-    try:
-        os.dup2(sys.stderr.fileno(), 1)
-        with redirect_stdout(sys.stderr):
-            yield
-    finally:
-        os.dup2(saved, 1)
-        os.close(saved)
+smog policy [--head=<folder or revision>] [--filter=<block, warn or all>] [--log] <smog script>
+       smog gate [--head=<folder or revision>] [--base=<folder or revision>] [--filter=<block, warn or all>] [--log] <smog script>
+       smog [--head=<folder or revision>] [--base=<folder or revision>] [--filter=<block, warn or all>] [--log] <smog script>"""
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -53,9 +32,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     given = list(sys.argv[1:] if arguments is None else arguments)
     kind = Kind(given.pop(0)) if given and given[0] in _SUBCOMMANDS else Kind.BOTH
     options = _parser(kind).parse_args(given)
-    report = None
-    failure = None
-    with collect_log_warnings() as warnings, _diagnostics_to_stderr() if options.json else nullcontext():
+    console = Console()
+    with collect_log_warnings() as warnings:
         try:
             script = load(Path(options.script))
             # Closing removes the temporary folders of the exported revisions.
@@ -68,17 +46,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
                     script.gates,
                     Filter(options.filter),
                 )
+            console.show(report)
+            status = 1 if report.fails else 0
         except (ScriptError, DependencyError, DomainError) as error:
-            failure = str(error)
-    status = _COULD_NOT_RUN if report is None else int(report.fails)
-    if options.json:
-        show_json(report, failure, warnings.messages)
-        return status
-    console = Console()
-    if report is None:
-        print(f"smog: {failure}", file=sys.stderr)
-    else:
-        console.show(report)
+            print(f"smog: {error}", file=sys.stderr)
+            status = _COULD_NOT_RUN
     if warnings.messages and status != _COULD_NOT_RUN:
         print()
     console.show_log(warnings.messages, details=options.log)
@@ -107,7 +79,6 @@ def _parser(kind: Kind) -> argparse.ArgumentParser:
         help="what the report prints: block for the blockers, warn for the warnings too (default), all for the "
         "policies and gates that passed and every measurement result too",
     )
-    parser.add_argument("--json", action="store_true", help="write one JSON report to stdout")
     parser.add_argument("--log", action="store_true", help="list each distinct log warning after the report")
     parser.add_argument("script", metavar="<smog script>")
     return parser
