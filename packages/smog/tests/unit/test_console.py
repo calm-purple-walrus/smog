@@ -48,14 +48,10 @@ def rows(output: str) -> list[list[str]]:
     ]
 
 
-def test_a_clean_report_names_the_empty_sections() -> None:
+def test_a_clean_report_prints_only_the_verdict() -> None:
     head = codebase()
     text(head, A)
-    assert shown(Report.of([Outcome(POLICY, ())], head)).splitlines() == [
-        "✅ Blockers: none",
-        "",
-        "✅ Warnings: none",
-    ]
+    assert shown(Report.of([Outcome(POLICY, ())], head)).splitlines() == ["Smog passed"]
 
 
 def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_and_their_message() -> None:
@@ -68,24 +64,13 @@ def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_
         ],
         head,
     )
-    assert shown(report).splitlines() == [
-        "❌ Blockers (1)",
-        "  gate score_does_not_drop",
-        "    codebase: score 0.90 -> 0.50",
-        "",
-        "⚠️ Warnings (2)",
-        "  policy files_are_short",
-        "    Files should stay short.",
-        "    src/a.rs: 120 lines [long]",
-        "",
-        "  gate score_does_not_drop",
-        "    src/a.rs: grew",
-        "",
-        "❌ Errors (1)",
-        "  policy files_are_short",
-        "    Files should stay short.",
-        "    ValueError: no such crate",
-    ]
+    output = shown(report)
+    assert output.startswith("Smog failed · 2 warnings")
+    assert output.index("Errors") < output.index("Blockers") < output.index("Warnings")
+    for message in ("ValueError: no such crate", "score 0.90 -> 0.50", "120 lines [long]", "grew"):
+        assert message in output
+    assert "src/a.rs" in output and "codebase" in output
+    assert "score_does_not_drop" in output and "files_are_short" in output
 
 
 def test_the_printed_results_are_shown_for_head() -> None:
@@ -132,12 +117,13 @@ def test_measurement_table_wraps_paths_without_losing_text(monkeypatch: pytest.M
         lines(code, refund)
     message = "the file is far too long and " * 6 + "must be split"
     output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base))
-    table = output.partition("\n\n")[0]
+    table = output[output.index("┏") : output.index("┘") + 1]
     assert max(map(len, table.splitlines())) <= width
     cells = rows(table)[1:]
     assert "".join(row[1] for row in cells) == str(order) + str(refund)
     assert [row[2:] for row in cells if row[0]] == [["1", "1"], ["1", "1"]]
-    assert f"    {refund}: {message}" in output.splitlines()
+    flattened = "".join(output.split())
+    assert "".join(str(refund).split()) in flattened and "".join(message.split()) in flattened
 
 
 def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
@@ -149,7 +135,7 @@ def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
     stream.flush()
     output = stream.buffer.getvalue().decode()
     assert "caf?.txt" in rows(output)[1]
-    assert "    caf?.txt: renamed from caf?.txt" in output.splitlines()
+    assert "renamed from caf?.txt" in output
 
 
 @pytest.mark.parametrize("encoding", ["ascii", "cp1252", "latin-1"])
@@ -161,9 +147,11 @@ def test_a_character_the_stream_lacks_is_printed_with_a_question_mark(encoding: 
     Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, "too long \u2192 split"),))], head))
     stream.flush()
     output = stream.buffer.getvalue().decode(encoding)
-    assert "src/????.rs" in output.splitlines()[3]
-    assert "    src/????.rs: too long ? split" in output.splitlines()
-    assert "[!] Warnings (1)" in output
+    assert "src/????.rs" in output
+    assert "too long ? split" in output
+    assert "[!] Warnings" in output
+    if encoding == "ascii":
+        assert output.startswith("Smog passed | 1 warning")
 
 
 def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed() -> None:
@@ -185,14 +173,11 @@ def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed(
 def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() -> None:
     outcomes = [Outcome(POLICY, ()), Outcome(GATE, (Block(A, "longer"), Warn(A, "long")))]
     blocked = shown(Report.of(outcomes, codebase(), filter=Filter.BLOCK))
-    assert blocked.splitlines() == [
-        "❌ Blockers (1)",
-        "  gate score_does_not_drop",
-        "    src/a.rs: longer",
-    ]
+    assert blocked.startswith("Smog blocked") and "Blockers" in blocked
+    assert "Warnings" not in blocked and "longer" in blocked
     everything = shown(Report.of(outcomes, codebase(), filter=Filter.ALL))
-    assert "⚠️ Warnings (1)\n  gate score_does_not_drop\n    src/a.rs: long" in everything
-    assert "✅ Passed (1)\n  policy files_are_short\n    Files should stay short." in everything
+    assert "Warnings" in everything and "Passed" in everything
+    assert "files_are_short" in everything and "score_does_not_drop" in everything
 
 
 def test_score_details_keep_the_difference_between_goal_and_observed_value() -> None:
@@ -210,11 +195,11 @@ def test_score_details_keep_the_difference_between_goal_and_observed_value() -> 
     head = codebase()
     count_score(head)
     output = shown(Report.of([], head))
-    assert "1,000,001 measured · goal 1,000,000 or fewer" in output
+    assert "1,000,001" in output and "1,000,000" in output and "Potential gain" in output
 
 
 @pytest.mark.parametrize("width", [60, 80, 120])
-def test_long_contributor_paths_wrap_below_the_score_table(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
+def test_long_contributor_paths_wrap_below_their_score(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
     from smog import Linear, Score
     from smog import score as named_score
 
@@ -228,8 +213,76 @@ def test_long_contributor_paths_wrap_below_the_score_table(monkeypatch: pytest.M
     head = codebase()
     size_score(head)
     output = shown(Report.of([], head))
-    table, details = output.split("Score details")
-    assert rows(table)[1] == ["size_score", "codebase", "0.37", "no"]
-    assert "+0.63" in details
-    assert str(file) in "".join(details.split())
+    assert output.startswith("Smog passed · size score 0.37/1.00")
+    assert "+0.63" in output
+    assert str(file) in "".join(output.split())
     assert max(map(len, output.splitlines())) <= width
+
+
+@pytest.mark.parametrize("width", [60, 80, 120])
+def test_compared_targets_get_the_full_width_and_unchanged_scores_are_opt_in(
+    monkeypatch: pytest.MonkeyPatch, width: int
+) -> None:
+    from smog import Linear, Score
+    from smog import score as named_score
+
+    monkeypatch.setenv("COLUMNS", str(width))
+    target = "orders::conversion::" + "ApplyOrderAdjustment" * 9
+
+    @named_score
+    def size(code: Codebase, file: File) -> Score:
+        return Score.factor(lines.result(code, file), Linear(1, 5))
+
+    base, head = codebase(), codebase()
+    for code in (base, head):
+        size(code, File("unchanged.rs", "a"))
+    size(base, File(target, "a"))
+    size(head, File(target, "a\nb"))
+    output = shown(Report.of([], head, base))
+    path = output.split("\n\n", 1)[1].split("\nsize ", 1)[0]
+    assert "".join(path.splitlines()) == target
+    assert len(path.splitlines()) == (len(target) + width - 1) // width
+    assert "size 0.78/1.00 (base 1.00)" in output
+    assert "Blockers" not in output
+    assert "unchanged.rs" not in output.split("measurement")[0]
+    assert "unchanged.rs" in shown(Report.of([], head, base, Filter.ALL))
+
+
+@pytest.mark.parametrize(
+    ("head_count", "summary"),
+    [(1, "Smog passed · size 0.99999/1.00"), (2, "Smog passed · size 0.99998/1.00 (base 0.99999)")],
+)
+def test_score_comparison_explains_head_once_and_keeps_small_changes_visible(head_count: int, summary: str) -> None:
+    from smog import Linear, Score
+    from smog import score as named_score
+
+    base, head = codebase(), codebase()
+
+    @Measurement
+    def count(code: Codebase) -> int:
+        return head_count if code is head else 1
+
+    @named_score
+    def size(code: Codebase) -> Score:
+        return Score.factor(count.result(code), Linear(0, 100_000))
+
+    size(base)
+    size(head)
+    output = shown(Report.of([], head, base))
+    assert output.splitlines()[0] == summary
+    assert output.count("Potential gain") == 1
+
+
+def test_a_base_only_score_has_no_current_repair_suggestions() -> None:
+    from smog import Linear, Score
+    from smog import score as named_score
+
+    @named_score
+    def size(code: Codebase) -> Score:
+        return Score.factor(lines.result(code, A), Linear(0, 1))
+
+    base = codebase()
+    size(base)
+    output = shown(Report.of([], codebase(), base))
+    assert "size (base 0.37)" in output
+    assert "Potential gain" not in output

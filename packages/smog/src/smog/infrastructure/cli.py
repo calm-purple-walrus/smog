@@ -54,13 +54,10 @@ def main(arguments: Sequence[str] | None = None, *, standalone: bool = False) ->
         if options.json:
             print(report.to_json(), file=output)
         else:
-            console = Console()
-            for message in report.run_errors:
-                print(f"smog: {message}", file=sys.stderr)
+            console = Console(sys.stderr if report.run_errors else sys.stdout)
             console.show(report)
-            if report.log_warnings and not report.run_errors:
-                print()
-            console.show_log(report.log_warnings, details=options.log)
+            if options.log:
+                console.show_log(report.log_warnings)
             if report.fails:
                 print(file=sys.stderr if report.run_errors else sys.stdout, flush=True)
     return report.exit_code

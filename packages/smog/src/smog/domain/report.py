@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from enum import Enum
 from math import isfinite
 from typing import cast
@@ -51,6 +51,8 @@ class ReportedContributor:
     limit: float
     curve: str
     impact: float
+    label: str
+    target_kind: str
 
 
 @dataclass(frozen=True)
@@ -184,9 +186,34 @@ class Report:
 
     @property
     def printed_results(self) -> tuple[Result, ...]:
-        """The measurement results that get printed: those of the measurements defined as "always print", or
-        every result if the filter is `ALL`."""
-        return tuple(result for result in self.results if self.filter is Filter.ALL or result.measurement.always_print)
+        """Select score comparisons before calculating contributor explanations for the report."""
+        if self.filter is Filter.ALL:
+            return self.results
+        findings = {
+            finding.target for section in self.sections for entry in section.entries for finding in entry.findings
+        }
+        cited = {score for outcome in self.outcomes for finding in outcome.blockers for score in finding.scores}
+        selected: set[tuple[Measurement[object], Target]] = set()
+        first_values: dict[tuple[Measurement[object], Target], float] = {}
+        for result in self.results:
+            if not result.measurement.is_score:
+                continue
+            key = (result.measurement, result.target)
+            if (
+                isinstance(result.target, Codebase)
+                or result.target in findings
+                or isinstance(result.value, FailedScore)
+            ):
+                selected.add(key)
+            elif isinstance(result.value, Score):
+                value = result.value.value
+                if first_values.setdefault(key, value) != value or result.value in cited:
+                    selected.add(key)
+        return tuple(
+            result
+            for result in self.results
+            if result.measurement.always_print or (result.measurement, result.target) in selected
+        )
 
     def to_json(self) -> str:
         """The same filtered sections and measurement rows used by the terminal report."""
@@ -200,7 +227,7 @@ class Report:
                     if score.error is not None
                     else {
                         "blocking": score.blocking,
-                        "contributors": [_measurement_value(asdict(item)) for item in score.contributors],
+                        "contributors": [_contributor_json(item) for item in score.contributors],
                     }
                     for side, score in row.scores.items()
                 }
@@ -258,10 +285,25 @@ def _reported_score(score: Score, blocking: bool, revisions: Mapping[int, str]) 
             cause.limit,
             cause.curve,
             cause.impact,
+            cause.observation.measurement.label,
+            type(cause.observation.target).__name__,
         )
         for cause in score.contributors()
     )
     return ReportedScore(blocking, contributors)
+
+
+def _contributor_json(item: ReportedContributor) -> dict[str, object]:
+    return {
+        "measurement": item.measurement,
+        "target": item.target,
+        "side": item.side,
+        "observed": _measurement_value(item.observed),
+        "goal": item.goal,
+        "limit": item.limit,
+        "curve": item.curve,
+        "impact": item.impact,
+    }
 
 
 def _measurement_value(value: object, parents: frozenset[int] = frozenset()) -> object:

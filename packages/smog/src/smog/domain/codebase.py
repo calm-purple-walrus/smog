@@ -46,8 +46,9 @@ class Measurement[Value]:
         if parameters not in (1, 2):
             raise DomainError(f"the measurement {function.__name__} must take (codebase) or (codebase, target)")
         self._function = function
+        self.label = function.__name__.replace("_", " ").capitalize()
         self._takes_target = parameters == 2
-        self._always_print = always_print or is_score
+        self._always_print = always_print
         self.is_score = is_score
 
     @property

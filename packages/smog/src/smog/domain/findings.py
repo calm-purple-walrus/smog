@@ -12,6 +12,14 @@ class Finding:
     target: Target
     message: str
 
+    def group_summary(self, count: int) -> str:
+        """An optional description of a group of findings from the same rule."""
+        return ""
+
+    def grouped_members(self) -> tuple[tuple[str, str, str], ...]:
+        """Optional rows of (group, subject label, member). The target retains the full identity."""
+        return ()
+
     def __post_init__(self) -> None:
         if not isinstance(self.target, Target):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise DomainError(f"a finding is about a target, not about {self.target!r}")

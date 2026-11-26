@@ -135,3 +135,25 @@ def test_score_rows_keep_revision_values_separate_from_blocking_and_contributors
     assert scored.scores[Side.BASE].blocking is False
     assert scored.scores[Side.HEAD].blocking is True
     assert scored.scores[Side.HEAD].contributors[0].observed == 2
+
+
+def test_default_report_shows_only_relevant_scores_across_a_large_comparison() -> None:
+    @named_score
+    def size(code: Codebase, file: File) -> Score:
+        return Score.factor(lines.result(code, file), Linear(1, 3))
+
+    base, head = codebase(), codebase()
+    files = [File(f"src/{i}.rs", "a") for i in range(1500)]
+    for file in files:
+        size(base, file)
+        size(head, file)
+    size(base, File("changed.rs", "a"))
+    size(head, File("changed.rs", "a\nb"))
+    outcome = Outcome(GATE, (Warn(files[0], "review"), Block(head, "blocked", score=size(head, files[1]))))
+    report = Report.of([outcome], head, base)
+    assert {str(row.target) for row in report.result_table.rows} == {"src/0.rs", "src/1.rs", "changed.rs"}
+    assert len(json.loads(report.to_json())["measurements"]) == 3
+    blocking = Report.of([outcome], head, base, Filter.BLOCK)
+    assert {str(row.target) for row in blocking.result_table.rows} == {"src/1.rs", "changed.rs"}
+    complete = Report.of([outcome], head, base, Filter.ALL)
+    assert sum(row.measurement is size for row in complete.result_table.rows) == 1501

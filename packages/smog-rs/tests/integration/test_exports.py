@@ -140,17 +140,18 @@ def test_the_smog_command_runs_a_script_that_uses_smog_rs(
     lines = [line for line in printed.out.splitlines() if line and not line.startswith(("┏", "┃", "┡", "│", "└"))]
     assert (status, printed.err) == (1, "")
     assert lines == [
+        "Smog blocked · 2 warnings",
         "❌ Blockers (2)",
-        "  policy functions_nest_shallowly",
-        "    app::deep: nested 2 deep, complexity 3",
-        "  gate functions_do_not_grow",
-        "    app::deep: 6 -> 7 lines",
+        "    policy functions_nest_shallowly",
+        "        app::deep: nested 2 deep, complexity 3",
+        "    gate functions_do_not_grow",
+        "        app::deep: 6 -> 7 lines",
         "⚠️ Warnings (2)",
-        "  policy tests_are_not_ignored",
+        "    policy tests_are_not_ignored",
         # The test is placed at its function.
-        "    codebase: ignored test at src/lib.rs:15",
-        "  gate functions_do_not_grow",
-        "    app::added: new function",
+        "        codebase: ignored test at src/lib.rs:15",
+        "    gate functions_do_not_grow",
+        "        app::added: new function",
     ]
     # Nothing but the build folders is written into a codebase.
     assert content(folders) == before

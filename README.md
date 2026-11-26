@@ -28,10 +28,13 @@ uvx --from ./packages/smog smog policy --head=/path/to/repository policy.py
 Warnings allow the run to pass. A blocker or an error in a policy or gate gives exit status 1.
 If Smog cannot start the run, it exits with status 2.
 
-Smog shows the results of measurements marked `@measurement(always_print=True)` first. For each blocker
-and warning it prints the policy or gate name, the first paragraph of its docstring, the affected target,
-and the finding. Use `--filter all` to include passed checks and other measurement results. Use `--log`
-to list individual diagnostic warnings below the report.
+By default Smog shows codebase scores, scores that changed between revisions, failed scores, and scores
+associated with visible findings. Use `--filter all` to see every recorded score.
+The first line gives the verdict, the overall score when there is one, and the warning count.
+A comparison shows the base score when it differs. Below the score, Smog lists the measurements
+that would improve it most if they reached their targets.
+Measurements marked `@measurement(always_print=True)` also appear by default.
+Use `--filter all` to include passed checks and other measurement results. Use `--log` to list log warnings.
 
 Use `--json` to print one JSON report to stdout. It includes the filtered findings and measurements,
 the exit code, startup errors, and individual log warnings. Numeric scores retain their precision.
