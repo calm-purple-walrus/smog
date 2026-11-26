@@ -1,5 +1,6 @@
 """The `smog` command, run on repositories and folders of its own."""
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -87,8 +88,7 @@ def findings(output: str) -> list[str]:
     return [
         line
         for line in output.splitlines()
-        if line
-        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blockers: none", "✅ Warnings: none"))
+        if line and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blockers: none", "✅ Warnings: none"))
     ]
 
 
@@ -405,3 +405,90 @@ def test_a_name_that_is_a_folder_and_a_revision_is_the_folder(
     repository.write("main/src/a.rs", "1\n2\n3\n4\n5\n")
     assert main(["policy", "--head=main", script]) == 1
     assert "❌ Blockers (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in capsys.readouterr().out
+
+
+def test_json_preserves_both_revisions_and_the_gate_finding(
+    repository: GitRepository, script: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.write("src/a.rs", "1\n2\n3\n")
+    assert main(["gate", "--json", "--base", "main", script]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["exit_code"] == 1
+    assert data["measurements"] == [
+        {
+            "measurement": "total",
+            "target": {"type": "Codebase", "path": ".", "label": "codebase"},
+            "base": 3,
+            "head": 5,
+        }
+    ]
+    (gate,) = data["sections"]["blockers"]
+    assert gate["name"] == "files_do_not_grow"
+    assert gate["kind"] == "gate"
+    assert gate["findings"] == [
+        {
+            "target": {"type": "File", "path": "src/a.rs", "label": "src/a.rs"},
+            "message": "1 -> 3 lines",
+        }
+    ]
+
+
+def test_json_separates_script_output_and_preserves_warnings_and_load_errors(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = tmp_path / "broken.py"
+    script.write_text(
+        "import logging\nprint('policy chatter')\nlogging.warning('reader warning')\nraise ValueError('broken')"
+    )
+    assert main(["policy", "--json", str(script)]) == 2
+    output = capsys.readouterr()
+    assert "policy chatter" in output.err
+    data = json.loads(output.out)
+    assert data["exit_code"] == 2
+    assert "broken" in data["error"]
+    assert data["log_warnings"] == ["reader warning"]
+
+
+def test_json_stdout_is_parseable_even_when_a_policy_writes_to_the_terminal(tmp_path: Path) -> None:
+    script = tmp_path / "noisy.py"
+    script.write_text(
+        "import os, subprocess, sys\n"
+        "os.write(1, b'native message\\n')\n"
+        "subprocess.run([sys.executable, '-c', \"print('child message')\"], check=True)\n"
+    )
+    ran = subprocess.run(
+        [str(Path(sys.executable).parent / "smog"), "policy", "--json", str(script)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(ran.stdout)["exit_code"] == 0
+    assert ran.stderr.splitlines() == ["native message", "child message"]
+
+
+def test_json_measurement_values_keep_precision_and_structured_keys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = tmp_path / "values.py"
+    script.write_text("""
+from smog import File, measurement, policy
+
+@measurement
+def evidence(code):
+    return {File('café.rs', ''): [1 / 3, {'two', 'one'}, float('inf')]}
+
+@policy
+def check(code):
+    evidence(code)
+    return []
+""")
+    assert main(["policy", "--json", "--filter", "all", str(script)]) == 0
+    data = json.loads(capsys.readouterr().out)
+    (row,) = data["measurements"]
+    (pair,) = row["head"]["entries"]
+    assert pair["key"]["value"]["path"] == "café.rs"
+    assert pair["value"] == [
+        1 / 3,
+        {"python_type": "set", "items": ["one", "two"]},
+        {"python_type": "float", "display": "inf"},
+    ]
