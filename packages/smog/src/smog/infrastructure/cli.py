@@ -51,7 +51,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
         except (ScriptError, DependencyError, DomainError) as error:
             print(f"smog: {error}", file=sys.stderr)
             status = _COULD_NOT_RUN
+    if warnings.messages and status != _COULD_NOT_RUN:
+        print()
     console.show_log(warnings.messages, details=options.log)
+    if status:
+        print(file=sys.stderr if status == _COULD_NOT_RUN else sys.stdout, flush=True)
     return status
 
 

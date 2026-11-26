@@ -140,7 +140,7 @@ def test_the_smog_command_runs_a_script_that_uses_smog_rs(
     lines = [line for line in printed.out.splitlines() if line and not line.startswith(("┏", "┃", "┡", "│", "└"))]
     assert (status, printed.err) == (1, "")
     assert lines == [
-        "❌ Blocks (2)",
+        "❌ Blockers (2)",
         "  policy functions_nest_shallowly",
         "    app::deep: nested 2 deep, complexity 3",
         "  gate functions_do_not_grow",

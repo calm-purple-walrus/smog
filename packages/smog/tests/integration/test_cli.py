@@ -88,7 +88,7 @@ def findings(output: str) -> list[str]:
         line
         for line in output.splitlines()
         if line
-        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blocks: none", "✅ Warnings: none"))
+        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blockers: none", "✅ Warnings: none"))
     ]
 
 
@@ -108,7 +108,7 @@ def test_a_blocker_makes_smog_exit_with_1(
     repository.write("src/a.rs", "1\n2\n3\n4\n5\n")
     assert main(["policy", script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  policy files_are_not_long",
         "    src/a.rs: 5 lines",
         "⚠️ Warnings (1)",
@@ -131,7 +131,7 @@ def test_gate_compares_the_folder_with_the_merge_base_of_main(
     output = capsys.readouterr().out
     assert table(output) == [["measurement", "target", "base", "head"], ["total", "codebase", "3", "5"]]
     assert findings(output) == [
-        "❌ Blocks (2)",
+        "❌ Blockers (2)",
         "  gate files_do_not_grow",
         "    src/a.rs: 1 -> 2 lines",
         "    src/b.rs: 2 -> 3 lines",
@@ -146,7 +146,7 @@ def test_on_main_gate_compares_the_folder_with_the_tip_of_main(
     repository.write("src/a.rs", "1\n2\n3\n")
     assert main(["gate", script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    src/a.rs: 2 -> 3 lines",
     ]
@@ -160,7 +160,7 @@ def test_without_policy_or_gate_smog_runs_both(
     output = capsys.readouterr().out
     assert table(output) == [["measurement", "target", "base", "head"], ["total", "codebase", "3", "5"]]
     assert findings(output) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    src/a.rs: 1 -> 3 lines",
         "⚠️ Warnings (1)",
@@ -181,7 +181,7 @@ def test_head_and_base_may_be_revisions(
     # The base of a head that is a revision is its merge base with main.
     assert main(["gate", "--head", second, script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    src/a.rs: 1 -> 3 lines",
     ]
@@ -189,7 +189,7 @@ def test_head_and_base_may_be_revisions(
     assert table(capsys.readouterr().out)[1] == ["total", "codebase", "5", "3"]
     assert main(["gate", "--base=feature", script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    src/a.rs: 1 -> 6 lines",
     ]
@@ -215,7 +215,7 @@ def test_a_codebase_may_be_a_folder_inside_a_repository(
     monkeypatch.chdir(repository.folder / "src")
     assert main([script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    a.rs: 1 -> 3 lines",
         "⚠️ Warnings (1)",
@@ -243,7 +243,7 @@ def test_outside_git_policy_runs_and_gate_fails_without_a_base(
     assert main(["gate", "--head=head/", "--base=base/", script]) == 1
     output = capsys.readouterr().out
     assert table(output) == [["measurement", "target", "base", "head"], ["total", "codebase", "1", "3"]]
-    assert findings(output) == ["❌ Blocks (1)", "  gate files_do_not_grow", "    a.rs: 1 -> 3 lines"]
+    assert findings(output) == ["❌ Blockers (1)", "  gate files_do_not_grow", "    a.rs: 1 -> 3 lines"]
 
 
 def test_the_filter_all_prints_every_result_and_what_passed(
@@ -307,7 +307,8 @@ def test_the_smog_command_is_installed(repository: GitRepository, script: str) -
     repository.write("src/a.rs", "1\n2\n3\n4\n5\n")
     ran = subprocess.run([str(command), "policy", script], capture_output=True, text=True, check=False)
     assert ran.returncode == 1
-    assert "❌ Blocks (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in ran.stdout
+    assert "❌ Blockers (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in ran.stdout
+    assert ran.stdout.endswith("\n\n")
 
 
 def test_a_script_in_the_codebase_with_modules_beside_it_adds_no_file_to_the_codebase(
@@ -351,7 +352,7 @@ def test_the_base_of_a_head_that_is_a_revision_is_the_merge_base_of_that_revisio
     repository.git("checkout", "--quiet", "feature")
     assert main(["gate", "--head=later", script]) == 1
     assert findings(capsys.readouterr().out) == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate files_do_not_grow",
         "    src/a.rs: 2 -> 3 lines",
     ]
@@ -365,7 +366,7 @@ def test_the_base_of_a_head_that_is_another_folder_is_of_the_repository_that_hea
     other.git("branch", "--move", "main")
     other.commit("second", {"src/a.rs": "1\n2\n3\n4\n"})
     other.write("src/a.rs", "1\n2\n3\n4\n5\n")
-    blocked = ["❌ Blocks (1)", "  gate files_do_not_grow"]
+    blocked = ["❌ Blockers (1)", "  gate files_do_not_grow"]
 
     assert main(["gate", f"--head={other.folder}", script]) == 1
     assert findings(capsys.readouterr().out) == [*blocked, "    src/a.rs: 4 -> 5 lines"]
@@ -403,4 +404,4 @@ def test_a_name_that_is_a_folder_and_a_revision_is_the_folder(
 ) -> None:
     repository.write("main/src/a.rs", "1\n2\n3\n4\n5\n")
     assert main(["policy", "--head=main", script]) == 1
-    assert "❌ Blocks (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in capsys.readouterr().out
+    assert "❌ Blockers (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in capsys.readouterr().out

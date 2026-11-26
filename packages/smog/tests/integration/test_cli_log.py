@@ -29,7 +29,7 @@ def review(codebase):
         output = capsys.readouterr()
         assert output.err == ""
         findings, diagnostics = output.out.split("2 log warnings")
-        assert "policy finding" in findings
+        assert findings.endswith("policy finding\n\n")
         assert "skipped" not in findings
         if options:
             assert diagnostics.splitlines() == ["", "skipped item A", "skipped item B"]

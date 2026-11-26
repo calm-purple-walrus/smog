@@ -11,7 +11,7 @@ from smog.domain.report import Report, ResultTable, Section
 _WIDEST = 100_000
 """Wider than any table of results."""
 _HEADINGS = {
-    Status.BLOCKED: ("Blocks", "❌", "[X]", "red"),
+    Status.BLOCKED: ("Blockers", "❌", "[X]", "red"),
     Status.WARNED: ("Warnings", "⚠️", "[!]", "yellow"),
     Status.FAILED: ("Errors", "❌", "[X]", "red"),
     Status.PASSED: ("Passed", "✅", "[OK]", "green"),
@@ -87,7 +87,9 @@ def _section(section: Section, encoding: str) -> Text:
     heading = f"{label} ({section.count})" if section.entries else f"{label}: none"
     text = Text(f"{symbol} {heading}")
     text.stylize(f"bold {style}")
-    for entry in section.entries:
+    for index, entry in enumerate(section.entries):
+        if index:
+            text.append("\n")
         kind = "policy" if isinstance(entry.rule, Policy) else "gate"
         text.append(f"\n  {kind} {_printable(entry.rule.name, encoding)}", style="bold")
         if entry.rule.description:

@@ -52,7 +52,7 @@ def test_a_clean_report_names_the_empty_sections() -> None:
     head = codebase()
     text(head, A)
     assert shown(Report.of([Outcome(POLICY, ())], head)).splitlines() == [
-        "✅ Blocks: none",
+        "✅ Blockers: none",
         "",
         "✅ Warnings: none",
     ]
@@ -69,7 +69,7 @@ def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_
         head,
     )
     assert shown(report).splitlines() == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate score_does_not_drop",
         "    codebase: score 0.90 -> 0.50",
         "",
@@ -77,6 +77,7 @@ def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_
         "  policy files_are_short",
         "    Files should stay short.",
         "    src/a.rs: 120 lines [long]",
+        "",
         "  gate score_does_not_drop",
         "    src/a.rs: grew",
         "",
@@ -179,7 +180,7 @@ def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() 
     outcomes = [Outcome(POLICY, ()), Outcome(GATE, (Block(A, "longer"), Warn(A, "long")))]
     blocked = shown(Report.of(outcomes, codebase(), filter=Filter.BLOCK))
     assert blocked.splitlines() == [
-        "❌ Blocks (1)",
+        "❌ Blockers (1)",
         "  gate score_does_not_drop",
         "    src/a.rs: longer",
     ]
