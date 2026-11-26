@@ -162,16 +162,7 @@ wheels = [
 [[package]]
 name = "rust-analyzer"
 version = "0.1.1"
-source = { directory = "../py-rust-analyzer" }
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pyright", specifier = ">=1.1.400" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.12" },
-]
+source = { git = "https://github.com/calm-purple-walrus/py-rust-analyzer.git?rev=1f2658637e29472b1714cafc57a6b1b9c0e278e5#1f2658637e29472b1714cafc57a6b1b9c0e278e5" }
 
 [[package]]
 name = "smog"
@@ -197,7 +188,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "rust-analyzer", directory = "../py-rust-analyzer" },
+    { name = "rust-analyzer", git = "https://github.com/calm-purple-walrus/py-rust-analyzer.git?rev=1f2658637e29472b1714cafc57a6b1b9c0e278e5" },
     { name = "smog", editable = "packages/smog" },
     { name = "tree-sitter", specifier = ">=0.25" },
     { name = "tree-sitter-toml", specifier = ">=0.7" },

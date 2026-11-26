@@ -10,9 +10,7 @@ dev = ["smog", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
 [tool.uv.sources]
 smog = { workspace = true }
 smog-rs = { workspace = true }
-# py-rust-analyzer has no package index and no remote: it is the repository beside this one. uv builds it with
-# maturin and cargo, and builds it again when its bindings change.
-rust-analyzer = { path = "../py-rust-analyzer", package = true }
+rust-analyzer = { git = "https://github.com/calm-purple-walrus/py-rust-analyzer.git", rev = "1f2658637e29472b1714cafc57a6b1b9c0e278e5" }
 
 [tool.pyright]
 include = ["packages", "examples"]
