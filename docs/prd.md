@@ -1,4 +1,4 @@
-# NeoSmog
+# Smog
 
 ## Thesis: Metric-Driven Agentic Coding
 

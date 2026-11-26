@@ -1,6 +1,6 @@
 # smog-rs
 
-Use `rust(codebase)` to inspect a Cargo workspace from a NeoSmog policy. This policy warns when a function
+Use `rust(codebase)` to inspect a Cargo workspace from a Smog policy. This policy warns when a function
 exceeds 50 lines under Clippy's `too_many_lines` counting rule.
 
 ```python
