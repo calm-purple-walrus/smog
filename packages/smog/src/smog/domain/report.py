@@ -116,7 +116,8 @@ class Report:
         sections = [Section(Status.BLOCKED, tuple(blocks))]
         if self.filter is not Filter.BLOCK:
             sections.append(Section(Status.WARNED, tuple(warnings)))
-        sections.append(Section(Status.FAILED, tuple(errors)))
+        if errors:
+            sections.append(Section(Status.FAILED, tuple(errors)))
         if self.filter is Filter.ALL:
             sections.append(Section(Status.PASSED, tuple(passed)))
         return tuple(sections)

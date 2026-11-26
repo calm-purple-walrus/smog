@@ -55,8 +55,6 @@ def test_a_clean_report_names_the_empty_sections() -> None:
         "✅ Blocks: none",
         "",
         "✅ Warnings: none",
-        "",
-        "✅ Errors: none",
     ]
 
 
@@ -184,8 +182,6 @@ def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() 
         "❌ Blocks (1)",
         "  gate score_does_not_drop",
         "    src/a.rs: longer",
-        "",
-        "✅ Errors: none",
     ]
     everything = shown(Report.of(outcomes, codebase(), filter=Filter.ALL))
     assert "⚠️ Warnings (1)\n  gate score_does_not_drop\n    src/a.rs: long" in everything

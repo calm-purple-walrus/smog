@@ -151,7 +151,6 @@ def test_the_smog_command_runs_a_script_that_uses_smog_rs(
         "    codebase: ignored test at src/lib.rs:15",
         "  gate functions_do_not_grow",
         "    app::added: new function",
-        "✅ Errors: none",
     ]
     # Nothing but the build folders is written into a codebase.
     assert content(folders) == before

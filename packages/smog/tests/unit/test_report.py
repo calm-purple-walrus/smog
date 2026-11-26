@@ -55,9 +55,9 @@ def test_sections_group_findings_even_when_a_rule_fails_after_yielding_them() ->
     assert [section.count for section in report.sections] == [1, 2, 1, 1]
 
 
-def test_filter_block_keeps_only_block_and_error_sections() -> None:
+def test_filter_block_omits_warnings_and_empty_errors() -> None:
     sections = Report.of([WARNED, PASSED], codebase(), filter=Filter.BLOCK).sections
-    assert sections == (Section(Status.BLOCKED, ()), Section(Status.FAILED, ()))
+    assert sections == (Section(Status.BLOCKED, ()),)
 
 
 def test_a_report_prints_the_results_defined_as_always_print() -> None:

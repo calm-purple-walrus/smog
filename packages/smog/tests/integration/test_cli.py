@@ -88,7 +88,7 @@ def findings(output: str) -> list[str]:
         line
         for line in output.splitlines()
         if line
-        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blocks: none", "✅ Warnings: none", "✅ Errors: none"))
+        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blocks: none", "✅ Warnings: none"))
     ]
 
 
