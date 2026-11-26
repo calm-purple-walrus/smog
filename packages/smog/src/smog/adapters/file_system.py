@@ -2,7 +2,7 @@ from pathlib import Path
 
 from smog.adapters.file_system_client import FileSystemClient
 from smog.adapters.git_client import GitClient
-from smog.domain.codebase import Codebase
+from smog.domain.codebase import Codebase, CodebaseName
 from smog.domain.files import Files
 from smog.domain.targets import File
 from smog.ports import FileAccess
@@ -15,6 +15,9 @@ class FileSystem(FileAccess):
     def __init__(self, file_system: FileSystemClient, git: GitClient):
         self._file_system = file_system
         self._git = git
+
+    def is_folder(self, name: CodebaseName) -> bool:
+        return self._file_system.is_folder(name.name)
 
     def files(self, codebase: Codebase) -> Files:
         folder = Path(codebase.folder)

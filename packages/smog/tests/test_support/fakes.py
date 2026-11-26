@@ -1,6 +1,6 @@
 from pathlib import PurePath
 
-from smog.domain.codebase import Codebase, Revision
+from smog.domain.codebase import Codebase, CodebaseName, Revision
 from smog.domain.files import Files
 from smog.domain.history import History
 from smog.domain.pull_requests import PullRequest
@@ -30,9 +30,13 @@ class FakeRepository(Repository):
 
 
 class FakeFileAccess(FileAccess):
-    def __init__(self, files: list[File]):
+    def __init__(self, files: list[File], folders: tuple[str, ...] = ()):
         self._files = files
+        self._folders = folders
         self.asked: list[Codebase] = []
+
+    def is_folder(self, name: CodebaseName) -> bool:
+        return name.name in self._folders
 
     def files(self, codebase: Codebase) -> Files:
         self.asked.append(codebase)

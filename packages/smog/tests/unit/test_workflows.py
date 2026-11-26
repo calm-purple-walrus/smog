@@ -8,15 +8,16 @@ from smog.application.workflows import (
     ReadFiles,
     ReadHistory,
     ReadPullRequests,
+    Run,
     RunGates,
     RunPolicies,
 )
-from smog.domain.codebase import Codebase, Measurement, Revision
+from smog.domain.codebase import Codebase, CodebaseName, Measurement, Revision
 from smog.domain.findings import Block, Finding, Warn
 from smog.domain.history import History
-from smog.domain.policies import Gate, Policy, Status
+from smog.domain.policies import Gate, Kind, Policy, Status
 from smog.domain.pull_requests import PullRequest
-from smog.domain.report import Result, Side
+from smog.domain.report import Filter, Result, Side
 from smog.domain.targets import File
 from tests.test_support import codebases as support
 from tests.test_support.codebases import codebase
@@ -42,6 +43,29 @@ def nothing_fails(code: Codebase) -> Iterator[Finding]:
 def files_do_not_grow(base: Codebase, head: Codebase) -> Iterator[Finding]:
     if lines(head, GROWN) > lines(base, A):
         yield Block(GROWN, f"{lines(base, A)} -> {lines(head, GROWN)} lines")
+
+
+def test_combined_run_resolves_the_base_in_the_heads_repository_and_applies_the_filter() -> None:
+    observed: list[tuple[Codebase, Codebase]] = []
+
+    def compare(base: Codebase, head: Codebase) -> Iterator[Finding]:
+        observed.append((base, head))
+        yield Block(head, f"compared with {base.revision}")
+
+    run = Run(FakeRepository(), FakeFileAccess([], folders=("checkout",)))
+    report = run(
+        Kind.BOTH,
+        CodebaseName("checkout"),
+        CodebaseName("stable"),
+        [Policy(files_are_short)],
+        [Gate(compare)],
+        Filter.BLOCK,
+    )
+    [(base, head)] = observed
+    assert head.folder == PurePath("checkout") and head.revision is None
+    assert base.repository == head.folder and base.revision == Revision("stable")
+    assert [outcome.status for outcome in report.outcomes] == [Status.WARNED, Status.BLOCKED]
+    assert report.filter is Filter.BLOCK
 
 
 def test_every_policy_is_called_once_with_head() -> None:

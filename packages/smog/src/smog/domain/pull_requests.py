@@ -1,5 +1,6 @@
 """The pull requests of the code host."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -68,10 +69,13 @@ class PullRequest:
 
     @property
     def approvers(self) -> frozenset[Login]:
-        """The reviewers whose latest review approves, as GitHub counts approvals: a comment leaves an earlier
-        review standing, while a request for changes or a dismissal replaces it."""
-        latest: dict[Login, ReviewState] = {}
-        for review in sorted(self.reviews, key=lambda review: review.submitted_at):
-            if review.reviewer is not None and review.state is not ReviewState.COMMENTED:
-                latest[review.reviewer] = review.state
-        return frozenset(reviewer for reviewer, state in latest.items() if state is ReviewState.APPROVED)
+        return approvers_of(self.reviews)
+
+
+def approvers_of(reviews: Iterable[Review]) -> frozenset[Login]:
+    """The reviewers whose latest review approves. A comment leaves an earlier approval standing."""
+    latest: dict[Login, ReviewState] = {}
+    for review in sorted(reviews, key=lambda review: review.submitted_at):
+        if review.reviewer is not None and review.state is not ReviewState.COMMENTED:
+            latest[review.reviewer] = review.state
+    return frozenset(reviewer for reviewer, state in latest.items() if state is ReviewState.APPROVED)

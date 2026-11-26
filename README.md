@@ -13,6 +13,7 @@ from smog import Warn, files, policy
 
 @policy
 def long_python_files(codebase):
+    """Keep Python files at or below 500 lines."""
     for file in files(codebase):
         if file.path.suffix == ".py" and file.lines > 500:
             yield Warn(file, f"{file.lines} lines")
@@ -26,6 +27,11 @@ uvx --from ./packages/smog smog policy --head=/path/to/repository policy.py
 
 Warnings allow the run to pass. A blocker or an error in a policy or gate gives exit status 1.
 If Smog cannot start the run, it exits with status 2.
+
+Smog shows the results of measurements marked `@measurement(always_print=True)` first. For each blocker
+and warning it prints the policy or gate name, the first paragraph of its docstring, the affected target,
+and the finding. Use `--filter all` to include passed checks and other measurement results. Use `--log`
+to list individual diagnostic warnings below the report.
 
 ## Further reading
 

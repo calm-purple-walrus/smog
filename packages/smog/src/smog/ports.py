@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from smog.domain.codebase import Codebase, Revision
+from smog.domain.codebase import Codebase, CodebaseName, Revision
 from smog.domain.files import Files
 from smog.domain.history import History
 from smog.domain.pull_requests import PullRequest
@@ -30,6 +30,10 @@ class Repository(ABC):
 
 
 class FileAccess(ABC):
+    @abstractmethod
+    def is_folder(self, name: CodebaseName) -> bool:
+        """Whether the given name identifies an existing folder."""
+
     @abstractmethod
     def files(self, codebase: Codebase) -> Files:
         """The files of the codebase's folder."""

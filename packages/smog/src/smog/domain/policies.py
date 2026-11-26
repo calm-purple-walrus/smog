@@ -3,10 +3,19 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
+from inspect import getdoc
 
 from smog.domain.codebase import Codebase
 from smog.domain.errors import DomainError
 from smog.domain.findings import Block, Finding, Warn
+
+
+class Kind(Enum):
+    """Which checks a run evaluates."""
+
+    POLICY = "policy"
+    GATE = "gate"
+    BOTH = "both"
 
 
 class Status(Enum):
@@ -26,6 +35,10 @@ class Policy:
     def name(self) -> str:
         return self._function.__name__
 
+    @property
+    def description(self) -> str:
+        return _description(self._function)
+
     def outcome(self, codebase: Codebase) -> "Outcome":
         return _outcome(self, lambda: self._function(codebase))
 
@@ -39,6 +52,10 @@ class Gate:
     @property
     def name(self) -> str:
         return self._function.__name__
+
+    @property
+    def description(self) -> str:
+        return _description(self._function)
 
     def outcome(self, base: Codebase, head: Codebase) -> "Outcome":
         return _outcome(self, lambda: self._function(base, head))
@@ -68,6 +85,11 @@ class Outcome:
         if self.blockers:
             return Status.BLOCKED
         return Status.WARNED if self.warnings else Status.PASSED
+
+
+def _description(function: Callable[..., object]) -> str:
+    paragraph = (getdoc(function) or "").partition("\n\n")[0]
+    return " ".join(line.strip() for line in paragraph.splitlines())
 
 
 def _outcome(of: Policy | Gate, call: Callable[[], Iterable[object]]) -> Outcome:

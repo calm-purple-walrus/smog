@@ -1,7 +1,7 @@
 from smog.domain.codebase import Measurement
 from smog.domain.findings import Block, Warn
-from smog.domain.policies import Gate, Outcome, Policy
-from smog.domain.report import Filter, Report, Result, Side
+from smog.domain.policies import Gate, Outcome, Policy, Status
+from smog.domain.report import Entry, Filter, Report, Result, Section, Side
 from smog.domain.targets import File
 from tests.test_support import codebases as support
 from tests.test_support.codebases import codebase
@@ -43,16 +43,21 @@ def test_a_run_fails_with_a_blocker_or_an_error() -> None:
     assert Report.of([PASSED, FAILED], head).fails
 
 
-def test_the_filter_says_which_outcomes_and_findings_a_report_prints() -> None:
-    outcomes = [PASSED, WARNED, BLOCKED, FAILED]
-    block = Report.of(outcomes, codebase(), filter=Filter.BLOCK)
-    warn = Report.of(outcomes, codebase())
-    everything = Report.of(outcomes, codebase(), filter=Filter.ALL)
-    assert block.printed_outcomes == (BLOCKED, FAILED)
-    assert warn.printed_outcomes == (WARNED, BLOCKED, FAILED)
-    assert everything.printed_outcomes == (PASSED, WARNED, BLOCKED, FAILED)
-    assert block.printed_findings(BLOCKED) == (Block(A, "longer"),)
-    assert warn.printed_findings(BLOCKED) == everything.printed_findings(BLOCKED) == BLOCKED.findings
+def test_sections_group_findings_even_when_a_rule_fails_after_yielding_them() -> None:
+    failed = Outcome(GATE, (Block(A, "longer"), Warn(A, "grew")), "error")
+    report = Report.of([PASSED, WARNED, failed], codebase(), filter=Filter.ALL)
+    assert report.sections == (
+        Section(Status.BLOCKED, (Entry(GATE, failed.blockers),)),
+        Section(Status.WARNED, (Entry(POLICY, WARNED.warnings), Entry(GATE, failed.warnings))),
+        Section(Status.FAILED, (Entry(GATE, error="error"),)),
+        Section(Status.PASSED, (Entry(POLICY),)),
+    )
+    assert [section.count for section in report.sections] == [1, 2, 1, 1]
+
+
+def test_filter_block_keeps_only_block_and_error_sections() -> None:
+    sections = Report.of([WARNED, PASSED], codebase(), filter=Filter.BLOCK).sections
+    assert sections == (Section(Status.BLOCKED, ()), Section(Status.FAILED, ()))
 
 
 def test_a_report_prints_the_results_defined_as_always_print() -> None:

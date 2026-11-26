@@ -13,6 +13,10 @@ class FileSystemError(DependencyError):
 
 
 class FileSystemClient:
+    def is_folder(self, name: str) -> bool:
+        # Path("") denotes the current directory, but the empty string names no folder.
+        return bool(name) and Path(name).is_dir()
+
     def files(self, folder: str | PurePath) -> list[str]:
         """The paths, relative to `folder`, of every file in it and in the folders below it."""
         found: list[str] = []

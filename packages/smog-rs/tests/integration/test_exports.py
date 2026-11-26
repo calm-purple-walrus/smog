@@ -40,7 +40,7 @@ from smog_rs import BuildSettings, rust
 
 @measurement(always_print=True)
 def function_lines(codebase, function):
-    return function.lines
+    return rust(codebase).lines_of(function)
 
 
 @policy
@@ -102,7 +102,7 @@ def test_rust_reads_the_workspace_without_tests(head: Codebase) -> None:
     assert [crate.name for crate in read.crates] == ["app"]
     assert [function.path for function in read.functions] == ["app::deep", "app::added"]
     deep = named(head, "deep")
-    assert (deep.nesting, deep.lines, deep.complexity) == (2, 7, 3)
+    assert (deep.nesting, read.lines_of(deep), deep.complexity) == (2, 7, 3)
     assert read.tests == ()
 
 
@@ -137,17 +137,21 @@ def test_the_smog_command_runs_a_script_that_uses_smog_rs(
     before = content(folders)
     status = main([f"--head={folders / 'head'}", f"--base={folders / 'base'}", str(tmp_path / "smog.py")])
     printed = capsys.readouterr()
-    lines = [line for line in printed.out.splitlines() if not line.startswith(("┏", "┃", "┡", "│", "└"))]
+    lines = [line for line in printed.out.splitlines() if line and not line.startswith(("┏", "┃", "┡", "│", "└"))]
     assert (status, printed.err) == (1, "")
     assert lines == [
-        "blocked: policy functions_nest_shallowly",
-        "  blocker app::deep: nested 2 deep, complexity 3",
-        "warned: policy tests_are_not_ignored",
+        "❌ Blocks (2)",
+        "  policy functions_nest_shallowly",
+        "    app::deep: nested 2 deep, complexity 3",
+        "  gate functions_do_not_grow",
+        "    app::deep: 6 -> 7 lines",
+        "⚠️ Warnings (2)",
+        "  policy tests_are_not_ignored",
         # The test is placed at its function.
-        "  warning codebase: ignored test at src/lib.rs:15",
-        "blocked: gate functions_do_not_grow",
-        "  blocker app::deep: 6 -> 7 lines",
-        "  warning app::added: new function",
+        "    codebase: ignored test at src/lib.rs:15",
+        "  gate functions_do_not_grow",
+        "    app::added: new function",
+        "✅ Errors: none",
     ]
     # Nothing but the build folders is written into a codebase.
     assert content(folders) == before

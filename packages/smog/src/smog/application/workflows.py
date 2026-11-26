@@ -1,15 +1,57 @@
 """The workflows. Each is an object: it receives its ports when it is created, and is then called with domain
 models only."""
 
-from smog.domain.codebase import Codebase, Revision
+from dataclasses import replace
+from pathlib import Path
+
+from smog.domain.codebase import Codebase, CodebaseName, Revision
 from smog.domain.files import Files
 from smog.domain.history import History
-from smog.domain.policies import Gate, Policy
+from smog.domain.policies import Gate, Kind, Policy
 from smog.domain.pull_requests import PullRequest
-from smog.domain.report import Report
+from smog.domain.report import Filter, Report
 from smog.ports import CodeHost, FileAccess, Repository
 
 _MAIN = Revision("main")
+_HEAD = Revision("HEAD")
+
+
+class Run:
+    """Resolve the codebases before running any checks, then combine their outcomes in one report."""
+
+    def __init__(self, repository: Repository, file_access: FileAccess):
+        self._export = ExportRevision(repository)
+        self._find_base = FindBase(repository)
+        self._file_access = file_access
+
+    def __call__(
+        self,
+        kind: Kind,
+        head: CodebaseName,
+        base: CodebaseName | None,
+        policies: list[Policy],
+        gates: list[Gate],
+        filter: Filter,
+    ) -> Report:
+        current = self._codebase(head, Codebase(Path(".")))
+        if kind is Kind.POLICY:
+            report = RunPolicies()(current, policies)
+        else:
+            before = (
+                self._codebase(base, current)
+                if base is not None
+                else self._export(current, self._find_base(current, current.revision or _HEAD))
+            )
+            if kind is Kind.GATE:
+                report = RunGates()(before, current, gates)
+            else:
+                report = RunPolicies()(current, policies).merged(RunGates()(before, current, gates))
+        return replace(report, filter=filter)
+
+    def _codebase(self, name: CodebaseName, repository: Codebase) -> Codebase:
+        if self._file_access.is_folder(name):
+            return Codebase(Path(name.name))
+        return self._export(repository, Revision(name.name))
 
 
 class RunPolicies:

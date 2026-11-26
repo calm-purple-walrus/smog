@@ -16,6 +16,10 @@ A = File("src/a.rs", "a\n")
 
 
 def files_are_short(code: object) -> list[object]:
+    """Files should stay short.
+
+    Internal implementation notes.
+    """
     return []
 
 
@@ -40,14 +44,20 @@ def rows(output: str) -> list[list[str]]:
     return [
         [cell.strip() for cell in row.strip("│┃").split("│" if "│" in row else "┃")]
         for row in output.splitlines()
-        if row[:1] in "│┃"
+        if row.startswith(("│", "┃"))
     ]
 
 
-def test_a_report_without_anything_to_print_prints_nothing() -> None:
+def test_a_clean_report_names_the_empty_sections() -> None:
     head = codebase()
     text(head, A)
-    assert shown(Report.of([Outcome(POLICY, ())], head)) == ""
+    assert shown(Report.of([Outcome(POLICY, ())], head)).splitlines() == [
+        "✅ Blocks: none",
+        "",
+        "✅ Warnings: none",
+        "",
+        "✅ Errors: none",
+    ]
 
 
 def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_and_their_message() -> None:
@@ -61,13 +71,21 @@ def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_
         head,
     )
     assert shown(report).splitlines() == [
-        "warned: policy files_are_short",
-        "  warning src/a.rs: 120 lines [long]",
-        "blocked: gate score_does_not_drop",
-        "  blocker codebase: score 0.90 -> 0.50",
-        "  warning src/a.rs: grew",
-        "failed with an error: policy files_are_short",
-        "  error ValueError: no such crate",
+        "❌ Blocks (1)",
+        "  gate score_does_not_drop",
+        "    codebase: score 0.90 -> 0.50",
+        "",
+        "⚠️ Warnings (2)",
+        "  policy files_are_short",
+        "    Files should stay short.",
+        "    src/a.rs: 120 lines [long]",
+        "  gate score_does_not_drop",
+        "    src/a.rs: grew",
+        "",
+        "❌ Errors (1)",
+        "  policy files_are_short",
+        "    Files should stay short.",
+        "    ValueError: no such crate",
     ]
 
 
@@ -114,7 +132,7 @@ def test_nothing_is_cut_or_broken_to_fit_the_width_of_the_output() -> None:
     message = "the file is far too long and " * 6 + "must be split"
     output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base))
     assert rows(output)[1:] == [["lines", str(order), "1", "1"], ["lines", str(refund), "1", "1"]]
-    assert output.splitlines()[-1] == f"  blocker {refund}: {message}"
+    assert f"    {refund}: {message}" in output.splitlines()
 
 
 def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
@@ -126,7 +144,7 @@ def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
     stream.flush()
     output = stream.buffer.getvalue().decode()
     assert "caf?.txt" in rows(output)[1]
-    assert output.splitlines()[-1] == "  warning caf?.txt: renamed from caf?.txt"
+    assert "    caf?.txt: renamed from caf?.txt" in output.splitlines()
 
 
 @pytest.mark.parametrize("encoding", ["ascii", "cp1252", "latin-1"])
@@ -139,7 +157,8 @@ def test_a_character_the_stream_lacks_is_printed_with_a_question_mark(encoding: 
     stream.flush()
     output = stream.buffer.getvalue().decode(encoding)
     assert "src/????.rs" in output.splitlines()[3]
-    assert output.splitlines()[-1] == "  warning src/????.rs: too long ? split"
+    assert "    src/????.rs: too long ? split" in output.splitlines()
+    assert "[!] Warnings (1)" in output
 
 
 def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed() -> None:
@@ -155,15 +174,19 @@ def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed(
     Console(stream).show(Report.of([Outcome(Policy(prüft), (Warn(A, "long"),))], head))
     stream.flush()
     output = stream.buffer.getvalue().decode("ascii")
-    assert "gr??e" in output and "warned: policy pr?ft" in output
+    assert "gr??e" in output and "policy pr?ft" in output
 
 
 def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() -> None:
     outcomes = [Outcome(POLICY, ()), Outcome(GATE, (Block(A, "longer"), Warn(A, "long")))]
     blocked = shown(Report.of(outcomes, codebase(), filter=Filter.BLOCK))
-    assert blocked == "blocked: gate score_does_not_drop\n  blocker src/a.rs: longer\n"
+    assert blocked.splitlines() == [
+        "❌ Blocks (1)",
+        "  gate score_does_not_drop",
+        "    src/a.rs: longer",
+        "",
+        "✅ Errors: none",
+    ]
     everything = shown(Report.of(outcomes, codebase(), filter=Filter.ALL))
-    assert everything == (
-        "passed: policy files_are_short\n"
-        "blocked: gate score_does_not_drop\n  blocker src/a.rs: longer\n  warning src/a.rs: long\n"
-    )
+    assert "⚠️ Warnings (1)\n  gate score_does_not_drop\n    src/a.rs: long" in everything
+    assert "✅ Passed (1)\n  policy files_are_short\n    Files should stay short." in everything

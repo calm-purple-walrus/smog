@@ -1,12 +1,12 @@
 """What a run found."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 
 from smog.domain.codebase import Codebase, Measurement
 from smog.domain.findings import Finding
-from smog.domain.policies import Outcome, Status
+from smog.domain.policies import Gate, Outcome, Policy, Status
 from smog.domain.targets import Target
 
 
@@ -34,6 +34,38 @@ class Result:
     target: Target
     side: Side
     value: object
+
+
+@dataclass(frozen=True)
+class ResultRow:
+    measurement: Measurement[object]
+    target: Target
+    values: Mapping[Side, object]
+
+
+@dataclass(frozen=True)
+class ResultTable:
+    sides: tuple[Side, ...]
+    rows: tuple[ResultRow, ...]
+
+
+@dataclass(frozen=True)
+class Entry:
+    rule: Policy | Gate
+    findings: tuple[Finding, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class Section:
+    status: Status
+    entries: tuple[Entry, ...]
+
+    @property
+    def count(self) -> int:
+        if self.status in (Status.BLOCKED, Status.WARNED):
+            return sum(len(entry.findings) for entry in self.entries)
+        return len(self.entries)
 
 
 @dataclass(frozen=True)
@@ -65,19 +97,40 @@ class Report:
         return any(outcome.status in (Status.BLOCKED, Status.FAILED) for outcome in self.outcomes)
 
     @property
-    def printed_outcomes(self) -> tuple[Outcome, ...]:
-        """The outcomes that get printed, as the filter says."""
-        printed = {
-            Filter.BLOCK: (Status.BLOCKED, Status.FAILED),
-            Filter.WARN: (Status.BLOCKED, Status.FAILED, Status.WARNED),
-            Filter.ALL: tuple(Status),
-        }[self.filter]
-        return tuple(outcome for outcome in self.outcomes if outcome.status in printed)
+    def sections(self) -> tuple[Section, ...]:
+        """Keep each finding under its severity, including findings yielded before a rule failed."""
+        blocks: list[Entry] = []
+        warnings: list[Entry] = []
+        errors: list[Entry] = []
+        passed: list[Entry] = []
+        for outcome in self.outcomes:
+            if blockers := outcome.blockers:
+                blocks.append(Entry(outcome.of, blockers))
+            if self.filter is not Filter.BLOCK and (warned := outcome.warnings):
+                warnings.append(Entry(outcome.of, warned))
+            if outcome.error is not None:
+                errors.append(Entry(outcome.of, error=outcome.error))
+            elif self.filter is Filter.ALL and outcome.status is Status.PASSED:
+                passed.append(Entry(outcome.of))
 
-    def printed_findings(self, outcome: Outcome) -> tuple[Finding, ...]:
-        """The findings of `outcome` that get printed: its blockers, and its warnings unless the filter is
-        `BLOCK`."""
-        return outcome.blockers if self.filter is Filter.BLOCK else outcome.findings
+        sections = [Section(Status.BLOCKED, tuple(blocks))]
+        if self.filter is not Filter.BLOCK:
+            sections.append(Section(Status.WARNED, tuple(warnings)))
+        sections.append(Section(Status.FAILED, tuple(errors)))
+        if self.filter is Filter.ALL:
+            sections.append(Section(Status.PASSED, tuple(passed)))
+        return tuple(sections)
+
+    @property
+    def result_table(self) -> ResultTable:
+        """Pair computed base and head values for each visible measurement and target."""
+        results = self.printed_results
+        sides = tuple(side for side in Side if any(result.side is side for result in results))
+        values: dict[tuple[Measurement[object], Target], dict[Side, object]] = {}
+        for result in results:
+            values.setdefault((result.measurement, result.target), {})[result.side] = result.value
+        rows = tuple(ResultRow(measurement, target, pair) for (measurement, target), pair in values.items())
+        return ResultTable(sides, rows)
 
     @property
     def printed_results(self) -> tuple[Result, ...]:
