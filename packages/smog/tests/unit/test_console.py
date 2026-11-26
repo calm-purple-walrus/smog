@@ -1,0 +1,169 @@
+import io
+import os
+
+import pytest
+
+from smog.adapters.console import Console
+from smog.domain.codebase import Codebase, Measurement
+from smog.domain.findings import Block, Warn
+from smog.domain.policies import Gate, Outcome, Policy
+from smog.domain.report import Filter, Report, Result, Side
+from smog.domain.targets import File
+from tests.test_support import codebases as support
+from tests.test_support.codebases import codebase
+
+A = File("src/a.rs", "a\n")
+
+
+def files_are_short(code: object) -> list[object]:
+    return []
+
+
+def score_does_not_drop(base: object, head: object) -> list[object]:
+    return []
+
+
+POLICY, GATE = Policy(files_are_short), Gate(score_does_not_drop)
+lines = Measurement(support.lines, always_print=True)
+score = Measurement(support.score, always_print=True)
+text = Measurement(support.text)
+
+
+def shown(report: Report) -> str:
+    stream = io.StringIO()
+    Console(stream).show(report)
+    return stream.getvalue()
+
+
+def rows(output: str) -> list[list[str]]:
+    """The cells of each row of a printed table."""
+    return [
+        [cell.strip() for cell in row.strip("│┃").split("│" if "│" in row else "┃")]
+        for row in output.splitlines()
+        if row[:1] in "│┃"
+    ]
+
+
+def test_a_report_without_anything_to_print_prints_nothing() -> None:
+    head = codebase()
+    text(head, A)
+    assert shown(Report.of([Outcome(POLICY, ())], head)) == ""
+
+
+def test_blockers_and_warnings_are_shown_with_their_policy_or_gate_their_target_and_their_message() -> None:
+    head = codebase()
+    report = Report.of(
+        [
+            Outcome(POLICY, (Warn(A, "120 lines [long]"),)),
+            Outcome(GATE, (Block(head, "score 0.90 -> 0.50"), Warn(A, "grew"))),
+            Outcome(POLICY, (), "ValueError: no such crate"),
+        ],
+        head,
+    )
+    assert shown(report).splitlines() == [
+        "warned: policy files_are_short",
+        "  warning src/a.rs: 120 lines [long]",
+        "blocked: gate score_does_not_drop",
+        "  blocker codebase: score 0.90 -> 0.50",
+        "  warning src/a.rs: grew",
+        "failed with an error: policy files_are_short",
+        "  error ValueError: no such crate",
+    ]
+
+
+def test_the_printed_results_are_shown_for_head() -> None:
+    head = codebase()
+    lines(head, A)
+    score(head)
+    text(head, A)
+    assert rows(shown(Report.of([], head))) == [
+        ["measurement", "target", "head"],
+        ["lines", "src/a.rs", "1"],
+        ["score", "codebase", "0.50"],
+    ]
+
+
+def test_the_results_of_base_and_head_are_shown_side_by_side() -> None:
+    base, head = codebase(), codebase()
+    lines(base, File("src/a.rs", "a\nb\n"))
+    score(base)
+    score(head)
+    lines(head, File("new.rs", ""))
+    assert rows(shown(Report.of([], head, base))) == [
+        ["measurement", "target", "base", "head"],
+        ["lines", "src/a.rs", "2", ""],
+        ["score", "codebase", "0.50", "0.50"],
+        ["lines", "new.rs", "", "0"],
+    ]
+
+
+def test_a_value_that_is_no_number_is_shown_as_text() -> None:
+    assert rows(shown(Report((), (Result(text, A, Side.HEAD, {"x"}),), filter=Filter.ALL))) == [
+        ["measurement", "target", "head"],
+        ["text", "src/a.rs", "{'x'}"],
+    ]
+
+
+def test_nothing_is_cut_or_broken_to_fit_the_width_of_the_output() -> None:
+    order = File("crates/app/src/domain/orders/recalculate_the_totals_of_an_order_after_a_change.rs", "a\n")
+    refund = File("crates/app/src/domain/orders/recalculate_the_totals_of_an_order_after_a_refund.rs", "a\n")
+    base, head = codebase(), codebase()
+    for code in (base, head):
+        lines(code, order)
+        lines(code, refund)
+    message = "the file is far too long and " * 6 + "must be split"
+    output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base))
+    assert rows(output)[1:] == [["lines", str(order), "1", "1"], ["lines", str(refund), "1", "1"]]
+    assert output.splitlines()[-1] == f"  blocker {refund}: {message}"
+
+
+def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
+    file = File(os.fsdecode(b"caf\xe9.txt"), "a\n")
+    head = codebase()
+    lines(head, file)
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict")
+    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, f"renamed from {file}"),))], head))
+    stream.flush()
+    output = stream.buffer.getvalue().decode()
+    assert "caf?.txt" in rows(output)[1]
+    assert output.splitlines()[-1] == "  warning caf?.txt: renamed from caf?.txt"
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp1252", "latin-1"])
+def test_a_character_the_stream_lacks_is_printed_with_a_question_mark(encoding: str) -> None:
+    file = File("src/\u0444\u0430\u0439\u043b.rs", "a\n")
+    head = codebase()
+    lines(head, file)
+    stream = io.TextIOWrapper(io.BytesIO(), encoding=encoding, errors="strict")
+    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, "too long \u2192 split"),))], head))
+    stream.flush()
+    output = stream.buffer.getvalue().decode(encoding)
+    assert "src/????.rs" in output.splitlines()[3]
+    assert output.splitlines()[-1] == "  warning src/????.rs: too long ? split"
+
+
+def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed() -> None:
+    def größe(code: Codebase, file: File) -> int:
+        return file.lines
+
+    def prüft(code: Codebase) -> list[object]:
+        return []
+
+    head = codebase()
+    Measurement(größe, always_print=True)(head, A)
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
+    Console(stream).show(Report.of([Outcome(Policy(prüft), (Warn(A, "long"),))], head))
+    stream.flush()
+    output = stream.buffer.getvalue().decode("ascii")
+    assert "gr??e" in output and "warned: policy pr?ft" in output
+
+
+def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() -> None:
+    outcomes = [Outcome(POLICY, ()), Outcome(GATE, (Block(A, "longer"), Warn(A, "long")))]
+    blocked = shown(Report.of(outcomes, codebase(), filter=Filter.BLOCK))
+    assert blocked == "blocked: gate score_does_not_drop\n  blocker src/a.rs: longer\n"
+    everything = shown(Report.of(outcomes, codebase(), filter=Filter.ALL))
+    assert everything == (
+        "passed: policy files_are_short\n"
+        "blocked: gate score_does_not_drop\n  blocker src/a.rs: longer\n  warning src/a.rs: long\n"
+    )

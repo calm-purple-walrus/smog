@@ -1,0 +1,24 @@
+[package]
+name = "geometry"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["standard"]
+standard = []
+extra = []
+
+[dependencies]
+macros = { path = "../macros" }
+mutants = { path = "../../vendor/mutants" }
+outside = { path = "../../vendor/outside" }
+
+[dev-dependencies]
+checks = { path = "../checks" }
+probe = { path = "../../vendor/probe" }
+
+[build-dependencies]
+outside = { path = "../../vendor/outside" }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", check-cfg = ["cfg(flavor, values(any()))", "cfg(mutants)"] }

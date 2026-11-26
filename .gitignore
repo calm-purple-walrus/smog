@@ -1,6 +1,10 @@
 .venv/
 __pycache__/
-*.pyc
 .pytest_cache/
-dist/
-target/
+.ruff_cache/
+/.local/
+/.agents/rules/
+/TODO.md
+/brief.md
+/rules.md
+/docs/prd.md

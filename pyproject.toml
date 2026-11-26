@@ -1,23 +1,32 @@
-[project]
-name = "smog"
-version = "0.1.0"
-description = "Code quality framework for Rust repositories: metrics, scores and merge conditions."
-readme = "README.md"
-requires-python = ">=3.13"
-dependencies = [
-    "tree-sitter>=0.25",
-    "tree-sitter-rust>=0.24",
-]
+# The workspace: Smog's core and its plugins, each a package under packages/ with its own tests.
+# Run each package's tests on their own, such as `uv run pytest packages/smog`: every package has a `tests` package.
+
+[tool.uv.workspace]
+members = ["packages/*"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["smog", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.uv.sources]
+smog = { workspace = true }
+smog-rs = { workspace = true }
+# py-rust-analyzer has no package index and no remote: it is the repository beside this one. uv builds it with
+# maturin and cargo, and builds it again when its bindings change.
+rust-analyzer = { path = "../py-rust-analyzer", package = true }
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/smog"]
+[tool.pyright]
+include = ["packages", "examples"]
+typeCheckingMode = "strict"
+executionEnvironments = [
+    { root = "packages/smog", extraPaths = ["packages/smog/src"] },
+    { root = "packages/smog-rs", extraPaths = ["packages/smog-rs/src", "packages/smog/src", "examples"] },
+    { root = "examples", extraPaths = ["packages/smog/src", "packages/smog-rs/src"] },
+]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+[tool.ruff]
+line-length = 120
+# The briefs under docs/ quote code as it was written; the formatter leaves them alone.
+extend-exclude = ["docs"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["smog", "smog_rs", "tests"]

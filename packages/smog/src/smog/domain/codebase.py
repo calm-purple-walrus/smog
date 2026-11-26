@@ -1,0 +1,151 @@
+"""The codebase, and the measurements whose results it owns."""
+
+import inspect
+from collections.abc import Callable, Hashable
+from dataclasses import dataclass
+from pathlib import PurePath
+from typing import cast
+
+from smog.domain.errors import DomainError
+from smog.domain.paths import CodebasePath
+from smog.domain.targets import Target
+
+
+@dataclass(frozen=True)
+class Revision:
+    """A branch or a commit hash."""
+
+    name: str
+
+    def __post_init__(self) -> None:
+        if not self.name or self.name.startswith("-"):
+            raise DomainError(f"{self.name!r} is not a revision")
+
+    def __str__(self) -> str:
+        return self.name
+
+
+@dataclass(frozen=True)
+class CodebaseName:
+    """What a user names as head or base: a folder or a git revision. Which of the two is decided when it is
+    looked up: the folder of that name if there is one, and otherwise that revision."""
+
+    name: str
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Measurement[Value]:
+    """A function of a codebase, or of a codebase and one of its targets. It is called only when its result is
+    needed; the codebase keeps the result, and every later call returns it. The result may be a score, another
+    number, or anything else, such as a set."""
+
+    def __init__(self, function: Callable[..., Value], always_print: bool = False):
+        parameters = len(inspect.signature(function).parameters)
+        if parameters not in (1, 2):
+            raise DomainError(f"the measurement {function.__name__} must take (codebase) or (codebase, target)")
+        self._function = function
+        self._takes_target = parameters == 2
+        self._always_print = always_print
+
+    @property
+    def name(self) -> str:
+        return self._function.__name__
+
+    @property
+    def always_print(self) -> bool:
+        """Whether the report always prints the results of this measurement."""
+        return self._always_print
+
+    def __call__(self, codebase: "Codebase", target: Target | None = None) -> Value:
+        if self._takes_target != (target is not None):
+            takes = "(codebase, target)" if self._takes_target else "(codebase)"
+            raise DomainError(f"the measurement {self.name} takes {takes}")
+        return cast(Value, codebase.measure(self, target))
+
+    def made_of(self, codebase: "Codebase", target: Target | None) -> Value:
+        """The result, computed now. Only the codebase calls this; everything else calls the measurement."""
+        return self._function(codebase) if target is None else self._function(codebase, target)
+
+    def __repr__(self) -> str:
+        return f"Measurement({self.name})"
+
+
+@dataclass(frozen=True)
+class Measured:
+    """One measurement result a codebase computed. The target of a measurement of the whole codebase is the
+    codebase."""
+
+    measurement: Measurement[object]
+    target: Target
+    value: object
+
+
+class Codebase(Target):
+    """A folder or a git revision: the system under test. A git revision is a codebase whose folder holds what
+    the revision of its repository holds. The codebase owns its data and the results of its measurements. Nothing
+    is kept between runs.
+
+    The whole codebase is itself a target, with the path `.`. Like every target it is matched by its path: base and
+    head are two versions of one target, and are equal."""
+
+    def __init__(self, folder: PurePath, repository: PurePath | None = None, revision: Revision | None = None):
+        if (repository is None) != (revision is None):
+            raise DomainError("a codebase that is a git revision needs its repository and its revision")
+        self._folder = folder
+        self._repository = repository
+        self._revision = revision
+        self._data: dict[Hashable, object] = {}
+        self._results: dict[tuple[Measurement[object], Target | None], object] = {}
+
+    @property
+    def path(self) -> CodebasePath:
+        return CodebasePath(".")
+
+    @property
+    def folder(self) -> PurePath:
+        """The folder that holds the files of the codebase."""
+        return self._folder
+
+    @property
+    def repository(self) -> PurePath | None:
+        """The folder of the git repository this codebase is a revision of. None for a codebase that is a folder."""
+        return self._repository
+
+    @property
+    def revision(self) -> Revision | None:
+        """None for a codebase that is a folder."""
+        return self._revision
+
+    def at(self, revision: Revision, folder: PurePath) -> "Codebase":
+        """The codebase that is `revision` of this repository, whose files are in `folder`."""
+        return Codebase(folder, self._repository or self._folder, revision)
+
+    def data[Data](self, key: Hashable, read: Callable[[], Data]) -> Data:
+        """The data kept under `key`. The first call reads it with `read` and keeps it; every later call returns
+        what was kept."""
+        if key not in self._data:
+            self._data[key] = read()
+        return cast(Data, self._data[key])
+
+    def measure(self, measurement: Measurement[object], target: Target | None) -> object:
+        """The result of `measurement` for `target`, or for the whole codebase without a target."""
+        key = (measurement, target)
+        if key not in self._results:
+            self._results[key] = measurement.made_of(self, target)
+        return self._results[key]
+
+    @property
+    def results(self) -> tuple[Measured, ...]:
+        """Every measurement result computed so far."""
+        return tuple(
+            Measured(measurement, self if target is None else target, value)
+            for (measurement, target), value in self._results.items()
+        )
+
+    def __str__(self) -> str:
+        return "codebase"
+
+    def __repr__(self) -> str:
+        return f"Codebase({str(self._folder)!r})"

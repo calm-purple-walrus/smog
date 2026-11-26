@@ -1,0 +1,5 @@
+# A workspace for the tests of the adapter `RustAnalyzer`: each file of `crates/geometry` holds one kind of fact.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["vendor"]

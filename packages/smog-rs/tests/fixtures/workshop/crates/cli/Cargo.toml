@@ -1,0 +1,15 @@
+[package]
+name = "geometry-cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+geometry = { path = "../geometry" }
+
+[dev-dependencies]
+geometry = { path = "../geometry" }
+checks = { path = "../checks" }
+
+[[bench]]
+name = "speed"
+harness = false
