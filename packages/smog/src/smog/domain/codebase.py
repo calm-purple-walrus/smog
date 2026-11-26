@@ -4,7 +4,7 @@ import inspect
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import cast
+from typing import Generic, TypeVar, cast
 
 from smog.domain.errors import DomainError
 from smog.domain.paths import CodebasePath
@@ -41,13 +41,14 @@ class Measurement[Value]:
     needed; the codebase keeps the result, and every later call returns it. The result may be a score, another
     number, or anything else, such as a set."""
 
-    def __init__(self, function: Callable[..., Value], always_print: bool = False):
+    def __init__(self, function: Callable[..., Value], always_print: bool = False, *, is_score: bool = False):
         parameters = len(inspect.signature(function).parameters)
         if parameters not in (1, 2):
             raise DomainError(f"the measurement {function.__name__} must take (codebase) or (codebase, target)")
         self._function = function
         self._takes_target = parameters == 2
-        self._always_print = always_print
+        self._always_print = always_print or is_score
+        self.is_score = is_score
 
     @property
     def name(self) -> str:
@@ -59,10 +60,13 @@ class Measurement[Value]:
         return self._always_print
 
     def __call__(self, codebase: "Codebase", target: Target | None = None) -> Value:
+        return self.result(codebase, target).value
+
+    def result(self, codebase: "Codebase", target: Target | None = None) -> "Measured[Value]":
         if self._takes_target != (target is not None):
             takes = "(codebase, target)" if self._takes_target else "(codebase)"
             raise DomainError(f"the measurement {self.name} takes {takes}")
-        return cast(Value, codebase.measure(self, target))
+        return codebase.observation(self, target)
 
     def made_of(self, codebase: "Codebase", target: Target | None) -> Value:
         """The result, computed now. Only the codebase calls this; everything else calls the measurement."""
@@ -72,14 +76,27 @@ class Measurement[Value]:
         return f"Measurement({self.name})"
 
 
+_Value_co = TypeVar("_Value_co", covariant=True)
+
+
 @dataclass(frozen=True)
-class Measured:
+class Measured(Generic[_Value_co]):
     """One measurement result a codebase computed. The target of a measurement of the whole codebase is the
     codebase."""
 
     measurement: Measurement[object]
     target: Target
-    value: object
+    value: _Value_co
+    codebase: "Codebase"
+
+
+@dataclass(frozen=True)
+class FailedScore:
+    cause: Exception
+
+    @property
+    def error(self) -> str:
+        return f"{type(self.cause).__name__}: {self.cause}"
 
 
 class Codebase(Target):
@@ -97,7 +114,8 @@ class Codebase(Target):
         self._repository = repository
         self._revision = revision
         self._data: dict[Hashable, object] = {}
-        self._results: dict[tuple[Measurement[object], Target | None], object] = {}
+        self._results: dict[tuple[Measurement[object], Target | None], Measured[object]] = {}
+        self._scores: set[object] = set()
 
     @property
     def path(self) -> CodebasePath:
@@ -129,20 +147,36 @@ class Codebase(Target):
             self._data[key] = read()
         return cast(Data, self._data[key])
 
-    def measure(self, measurement: Measurement[object], target: Target | None) -> object:
-        """The result of `measurement` for `target`, or for the whole codebase without a target."""
+    def measure[Value](self, measurement: Measurement[Value], target: Target | None) -> Value:
+        """The value of a measurement on this codebase."""
+        return self.observation(measurement, target).value
+
+    def observation[Value](self, measurement: Measurement[Value], target: Target | None) -> Measured[Value]:
         key = (measurement, target)
         if key not in self._results:
-            self._results[key] = measurement.made_of(self, target)
-        return self._results[key]
+            subject = self if target is None else target
+            try:
+                value = measurement.made_of(self, target)
+            except Exception as error:
+                if measurement.is_score:
+                    self._results[key] = Measured(measurement, subject, FailedScore(error), self)
+                raise
+            self._results[key] = Measured(measurement, subject, value, self)
+            if measurement.is_score:
+                self._scores.add(value)
+        result = self._results[key]
+        if measurement.is_score and isinstance(result.value, FailedScore):
+            raise result.value.cause
+        return cast(Measured[Value], result)
+
+    def recorded_score(self, score: object) -> bool:
+        """Whether this exact score was recorded by a named measurement on this codebase."""
+        return score in self._scores
 
     @property
-    def results(self) -> tuple[Measured, ...]:
+    def results(self) -> tuple[Measured[object], ...]:
         """Every measurement result computed so far."""
-        return tuple(
-            Measured(measurement, self if target is None else target, value)
-            for (measurement, target), value in self._results.items()
-        )
+        return tuple(self._results.values())
 
     def __str__(self) -> str:
         return "codebase"

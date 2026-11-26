@@ -13,7 +13,8 @@ from tests.test_support.rust import DEFAULT, WITH_TESTS
 
 MANIFEST = CodebasePath("Cargo.toml")
 LEVEL = LintLevel(Place(MANIFEST, 3, 1), "dead_code", Level.ALLOW)
-APP, OTHER = Crate("app", CodebasePath(".")), Crate("other", CodebasePath("other"))
+APP = Crate(name="app", folder=CodebasePath("."))
+OTHER = Crate(name="other", folder=CodebasePath("other"))
 
 
 class Tools(RustCode, LintLevels, Mutations):
@@ -24,7 +25,7 @@ class Tools(RustCode, LintLevels, Mutations):
 
     def code(self, codebase: Codebase, build_settings: BuildSettings, manifest_path: CodebasePath) -> Rust:
         self.asked.append(("code", codebase, build_settings, manifest_path))
-        return Rust((APP,))
+        return Rust(crates=(APP,))
 
     def lint_levels(self, codebase: Codebase, manifest_path: CodebasePath) -> Switches:
         self.asked.append(("lint_levels", codebase, manifest_path))

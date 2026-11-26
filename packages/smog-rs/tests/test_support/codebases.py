@@ -26,8 +26,8 @@ def codebase(
     the one read with `cfg(test)` set, and with the mutants of each crate, by the name of the crate."""
     code = Codebase(PurePath("/code"))
     code.data(Files, lambda: Files(files))
-    code.data((Rust, DEFAULT), lambda: rust or Rust(()))
-    code.data((Rust, WITH_TESTS), lambda: with_tests or Rust(()))
+    code.data((Rust, DEFAULT), lambda: rust or Rust(crates=()))
+    code.data((Rust, WITH_TESTS), lambda: with_tests or Rust(crates=()))
     code.data(Mutants, lambda: dict(mutants or {}))
     code.data(History, lambda: history or History([], {}))
     return code
@@ -46,7 +46,7 @@ def pull_requests(codebase: Codebase) -> list[PullRequest]:
 
 
 def rust(codebase: Codebase, build_settings: BuildSettings = DEFAULT, manifest_path: str = "Cargo.toml") -> Rust:
-    return codebase.data((Rust, build_settings), lambda: Rust(()))
+    return codebase.data((Rust, build_settings), lambda: Rust(crates=()))
 
 
 def cargo_mutants(codebase: Codebase, crate: Crate, build_settings: BuildSettings = DEFAULT) -> Mutants:

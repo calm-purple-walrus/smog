@@ -1,12 +1,16 @@
 """What a run found."""
 
+import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 from enum import Enum
+from math import isfinite
+from typing import cast
 
-from smog.domain.codebase import Codebase, Measurement
+from smog.domain.codebase import Codebase, FailedScore, Measurement
 from smog.domain.findings import Finding
 from smog.domain.policies import Gate, Outcome, Policy, Status
+from smog.domain.scores import Score
 from smog.domain.targets import Target
 
 
@@ -34,6 +38,26 @@ class Result:
     target: Target
     side: Side
     value: object
+    codebase: Codebase | None = field(default=None, compare=False, repr=False)
+
+
+@dataclass(frozen=True)
+class ReportedContributor:
+    measurement: str
+    target: str
+    side: str | None
+    observed: float
+    goal: float
+    limit: float
+    curve: str
+    impact: float
+
+
+@dataclass(frozen=True)
+class ReportedScore:
+    blocking: bool | None
+    contributors: tuple[ReportedContributor, ...] = ()
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,6 +65,7 @@ class ResultRow:
     measurement: Measurement[object]
     target: Target
     values: Mapping[Side, object]
+    scores: Mapping[Side, ReportedScore]
 
 
 @dataclass(frozen=True)
@@ -54,6 +79,10 @@ class Entry:
     rule: Policy | Gate
     findings: tuple[Finding, ...] = ()
     error: str | None = None
+
+    @property
+    def kind(self) -> str:
+        return "policy" if isinstance(self.rule, Policy) else "gate"
 
 
 @dataclass(frozen=True)
@@ -76,6 +105,8 @@ class Report:
     outcomes: tuple[Outcome, ...]
     results: tuple[Result, ...]
     filter: Filter = Filter.WARN
+    run_errors: tuple[str, ...] = ()
+    log_warnings: tuple[str, ...] = ()
 
     @staticmethod
     def of(
@@ -85,7 +116,7 @@ class Report:
         own."""
         sides = [(Side.HEAD, head)] if base is None else [(Side.BASE, base), (Side.HEAD, head)]
         results = (
-            Result(measured.measurement, measured.target, side, measured.value)
+            Result(measured.measurement, measured.target, side, measured.value, codebase)
             for side, codebase in sides
             for measured in codebase.results
         )
@@ -94,11 +125,19 @@ class Report:
     @property
     def fails(self) -> bool:
         """Whether the run fails: there is a blocker, or a policy or gate failed with an error."""
-        return any(outcome.status in (Status.BLOCKED, Status.FAILED) for outcome in self.outcomes)
+        return self.exit_code != 0
+
+    @property
+    def exit_code(self) -> int:
+        if self.run_errors:
+            return 2
+        return int(any(outcome.status in (Status.BLOCKED, Status.FAILED) for outcome in self.outcomes))
 
     @property
     def sections(self) -> tuple[Section, ...]:
         """Keep each finding under its severity, including findings yielded before a rule failed."""
+        if self.run_errors and not self.outcomes:
+            return ()
         blocks: list[Entry] = []
         warnings: list[Entry] = []
         errors: list[Entry] = []
@@ -127,11 +166,21 @@ class Report:
         """Pair computed base and head values for each visible measurement and target."""
         results = self.printed_results
         sides = tuple(side for side in Side if any(result.side is side for result in results))
-        values: dict[tuple[Measurement[object], Target], dict[Side, object]] = {}
+        rows: dict[tuple[Measurement[object], Target], tuple[dict[Side, object], dict[Side, ReportedScore]]] = {}
+        blocked = {score for outcome in self.outcomes for finding in outcome.blockers for score in finding.scores}
+        revisions = {id(result.codebase): result.side.value for result in self.results if result.codebase is not None}
         for result in results:
-            values.setdefault((result.measurement, result.target), {})[result.side] = result.value
-        rows = tuple(ResultRow(measurement, target, pair) for (measurement, target), pair in values.items())
-        return ResultTable(sides, rows)
+            values, scores = rows.setdefault((result.measurement, result.target), ({}, {}))
+            value = result.value
+            if result.measurement.is_score:
+                if isinstance(value, FailedScore):
+                    scores[result.side] = ReportedScore(None, error=value.error)
+                    value = None
+                elif isinstance(value, Score):
+                    scores[result.side] = _reported_score(value, value in blocked, revisions)
+                    value = value.value
+            values[result.side] = value
+        return ResultTable(sides, tuple(ResultRow(*key, values, scores) for key, (values, scores) in rows.items()))
 
     @property
     def printed_results(self) -> tuple[Result, ...]:
@@ -139,10 +188,94 @@ class Report:
         every result if the filter is `ALL`."""
         return tuple(result for result in self.results if self.filter is Filter.ALL or result.measurement.always_print)
 
+    def to_json(self) -> str:
+        """The same filtered sections and measurement rows used by the terminal report."""
+        measurements: list[dict[str, object]] = []
+        for row in self.result_table.rows:
+            entry: dict[str, object] = {"measurement": row.measurement.name, "target": str(row.target)}
+            entry.update((side.value, _measurement_value(value)) for side, value in row.values.items())
+            if row.scores:
+                entry["scores"] = {
+                    side.value: {"error": score.error}
+                    if score.error is not None
+                    else {
+                        "blocking": score.blocking,
+                        "contributors": [_measurement_value(asdict(item)) for item in score.contributors],
+                    }
+                    for side, score in row.scores.items()
+                }
+            measurements.append(entry)
+        return json.dumps(
+            {
+                "exit_code": self.exit_code,
+                "run_errors": self.run_errors,
+                "log_warnings": self.log_warnings,
+                "measurements": measurements,
+                "sections": [
+                    {
+                        "status": section.status.value,
+                        "count": section.count,
+                        "entries": [
+                            {
+                                "kind": entry.kind,
+                                "name": entry.rule.name,
+                                "description": entry.rule.description,
+                                "findings": [{"target": str(f.target), "message": f.message} for f in entry.findings],
+                                "error": entry.error,
+                            }
+                            for entry in section.entries
+                        ],
+                    }
+                    for section in self.sections
+                ],
+            },
+            allow_nan=False,
+        )
+
     def merged(self, other: "Report") -> "Report":
         """The report of both runs, with this report's filter. A measurement result that both runs computed is
         held once."""
         results = {
             (result.measurement, result.target, result.side): result for result in (*self.results, *other.results)
         }
-        return Report((*self.outcomes, *other.outcomes), tuple(results.values()), self.filter)
+        return Report(
+            (*self.outcomes, *other.outcomes),
+            tuple(results.values()),
+            self.filter,
+            self.run_errors + other.run_errors,
+            tuple(dict.fromkeys((*self.log_warnings, *other.log_warnings))),
+        )
+
+
+def _reported_score(score: Score, blocking: bool, revisions: Mapping[int, str]) -> ReportedScore:
+    contributors = tuple(
+        ReportedContributor(
+            cause.observation.measurement.name,
+            str(cause.observation.target),
+            revisions.get(id(cause.observation.codebase)),
+            cause.observation.value,
+            cause.goal,
+            cause.limit,
+            cause.curve,
+            cause.impact,
+        )
+        for cause in score.contributors()
+    )
+    return ReportedScore(blocking, contributors)
+
+
+def _measurement_value(value: object, parents: frozenset[int] = frozenset()) -> object:
+    """Keep JSON values and use display text for other Python values that a policy measures."""
+    if value is None or isinstance(value, (str, int, bool)) or isinstance(value, float) and isfinite(value):
+        return value
+    if id(value) in parents:
+        return str(value)
+    parents = parents | {id(value)}
+    if isinstance(value, (list, tuple)):
+        return [_measurement_value(item, parents) for item in cast(Iterable[object], value)]
+    if isinstance(value, dict):
+        mapping = cast(dict[object, object], value)
+        if all(isinstance(key, str) for key in mapping):
+            return {key: _measurement_value(item, parents) for key, item in mapping.items()}
+        return str(mapping)
+    return str(value)

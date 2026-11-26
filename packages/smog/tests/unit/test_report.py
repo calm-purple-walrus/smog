@@ -1,4 +1,8 @@
-from smog.domain.codebase import Measurement
+import json
+
+from smog import Linear, Score
+from smog import score as named_score
+from smog.domain.codebase import Codebase, Measurement
 from smog.domain.findings import Block, Warn
 from smog.domain.policies import Gate, Outcome, Policy, Status
 from smog.domain.report import Entry, Filter, Report, Result, Section, Side
@@ -100,3 +104,34 @@ def test_two_reports_of_one_run_merge_into_one() -> None:
         Result(lines, A, Side.HEAD, 1),
         Result(lines, other, Side.HEAD, 2),
     )
+
+
+def test_json_keeps_partial_findings_rule_errors_and_measurement_precision() -> None:
+    outcome = Outcome(GATE, (Warn(A, "warning"), Block(A, "blocker")), "rule error")
+    value = {"ratio": 1 / 3, "paths": {A: 1}, "labels": ["ünicode", None]}
+    report = Report((outcome,), (Result(score, A, Side.HEAD, value),))
+    data = json.loads(report.to_json())
+    assert data["measurements"][0]["head"] == {"ratio": 1 / 3, "paths": str({A: 1}), "labels": ["ünicode", None]}
+    block, warn, error = data["sections"]
+    assert block["entries"][0]["findings"] == [{"target": "a.rs", "message": "blocker"}]
+    assert warn["entries"][0]["findings"] == [{"target": "a.rs", "message": "warning"}]
+    assert error["entries"][0]["error"] == "rule error"
+
+
+def test_score_rows_keep_revision_values_separate_from_blocking_and_contributors() -> None:
+    @named_score
+    def size(code: Codebase, file: File) -> Score:
+        return Score.factor(lines.result(code, file), Linear(1, 2))
+
+    base, head = codebase(), codebase()
+    before = size(base, A)
+    after = size(head, File("a.rs", "a\nb\n"))
+    outcome = Outcome(GATE, (Block(A, "score fell", score=after),))
+    measured, scored = Report.of([outcome], head, base, Filter.ALL).result_table.rows
+
+    assert measured.values == {Side.BASE: 1, Side.HEAD: 2}
+    assert measured.scores == {}
+    assert scored.values == {Side.BASE: before.value, Side.HEAD: after.value}
+    assert scored.scores[Side.BASE].blocking is False
+    assert scored.scores[Side.HEAD].blocking is True
+    assert scored.scores[Side.HEAD].contributors[0].observed == 2

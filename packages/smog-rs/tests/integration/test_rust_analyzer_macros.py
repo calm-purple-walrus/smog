@@ -29,6 +29,7 @@ def test_what_a_macro_call_or_a_derive_writes_has_no_place_and_is_left_out(read:
 def test_an_item_under_an_attribute_macro_is_read_where_it_is_written(read: Rust, workshop: Codebase) -> None:
     function = function_at(read, f"{MODULE}::under_an_attribute_macro")
     assert function.place == at(workshop, MACROS, "under_an_attribute_macro")
+    assert function.body is not None
     before, after = function.body.entries
     assert after.span.start.line == before.span.end.line + 2
     assert before.span.end.line + 1 in read.file(function.place.file).blank_lines

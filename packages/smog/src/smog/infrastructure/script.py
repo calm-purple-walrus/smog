@@ -3,13 +3,17 @@
 import sys
 import traceback
 from collections.abc import Callable, Iterable
+from copy import copy
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 from types import ModuleType, TracebackType
 from typing import Any, Protocol, overload
 
 from smog.domain.codebase import Codebase, Measurement
+from smog.domain.errors import PolicyError
 from smog.domain.policies import Gate, Policy
+from smog.domain.scores import Score
 
 
 class _Marks(Protocol):
@@ -30,6 +34,20 @@ def measurement(
         return Measurement(function, always_print)
 
     return marked if function is None else marked(function)
+
+
+def score[**P](function: Callable[P, Score]) -> Measurement[Score]:
+    """Record a score for each target on which the function is called."""
+
+    @wraps(function)
+    def calculate(*args: P.args, **kwargs: P.kwargs) -> Score:
+        result = function(*args, **kwargs)
+        if not isinstance(result, Score):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise PolicyError(f"the score {function.__name__} must return a Score")
+        # Two named scores may share a calculation. Each can be cited independently.
+        return copy(result)
+
+    return Measurement(calculate, is_score=True)
 
 
 _marked_policies: list[Policy] = []

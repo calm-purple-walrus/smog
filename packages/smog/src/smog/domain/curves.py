@@ -28,6 +28,18 @@ class Curve(ABC):
         if self._knee is not None and self._knee <= 0:
             raise PolicyError(f"a curve's knee must be above 0, not {knee!r}")
 
+    @property
+    def target(self) -> float:
+        return self._target
+
+    @property
+    def limit(self) -> float:
+        return self._limit
+
+    @property
+    def knee(self) -> float | None:
+        return self._knee
+
     def score(self, amount: float) -> float:
         if math.isnan(amount):
             raise PolicyError("a curve cannot score an amount that is not a number")
@@ -69,6 +81,10 @@ class Power(Curve):
         self._power = require_finite(power, "a curve's power")
         if self._power <= 0:
             raise PolicyError(f"a curve's power must be above 0, not {power!r}")
+
+    @property
+    def power(self) -> float:
+        return self._power
 
     def _at(self, distance: float) -> float:
         return distance**self._power

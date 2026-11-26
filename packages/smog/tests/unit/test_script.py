@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,8 @@ A = File("a.rs", "a\n")
 def test_smog_exports_everything_a_smog_script_uses() -> None:
     assert set(smog.__all__) == {
         "measurement",
+        "score",
+        "Score",
         "policy",
         "gate",
         "Block",
@@ -59,6 +62,56 @@ def test_a_marked_function_is_a_measurement_a_policy_or_a_gate() -> None:
     assert isinstance(files_are_short, Policy) and isinstance(files_do_not_grow, Gate)
     assert files_are_short.outcome(head).status is Status.WARNED
     assert files_do_not_grow.outcome(head, head).status is Status.BLOCKED
+
+
+def test_score_can_cite_a_named_alias_independently_of_its_input() -> None:
+    @measurement
+    def lines(code: Codebase, file: File) -> int:
+        return file.lines
+
+    @smog.score
+    def size(code: Codebase, file: File) -> smog.Score:
+        return smog.Score.factor(lines.result(code, file), smog.Linear(0, 1))
+
+    @smog.score
+    def alias(code: Codebase, file: File) -> smog.Score:
+        return size(code, file)
+
+    head, base = codebase(), codebase()
+    result = alias(head, A)
+    assert alias(head, A) is result
+    assert result is not size(head, A) and result.value == size(head, A).value
+    assert result.contributors()[0].observation is lines.result(head, A)
+    finding = Block(A, "low scores", scores=(alias(base, A), result))
+    assert Gate(lambda b, h: [finding]).outcome(base, head).blockers == (finding,)
+    assert Policy(lambda code: [finding]).outcome(head).status is Status.FAILED
+
+
+def test_a_policy_stops_at_a_blocker_that_cites_an_unrecorded_score() -> None:
+    def rule(code: Codebase) -> Iterator[Block]:
+        yield Block(A, "first")
+        yield Block(A, "invalid", score=smog.Score.product())
+        pytest.fail("policy continued after an invalid citation")
+
+    outcome = Policy(rule).outcome(codebase())
+    assert outcome.blockers == (Block(A, "first"),)
+    assert outcome.error and "cite a result returned by @score" in outcome.error
+
+
+def test_failed_score_keeps_its_reason_and_runs_once() -> None:
+    calls: list[Codebase] = []
+
+    @smog.score
+    def broken(code: Codebase) -> smog.Score:
+        calls.append(code)
+        raise ValueError("data missing")
+
+    code = codebase()
+    for _ in range(2):
+        with pytest.raises(ValueError, match="data missing"):
+            broken(code)
+    assert calls == [code]
+    assert code.results[0].measurement is broken
 
 
 SCRIPT = """

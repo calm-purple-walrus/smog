@@ -109,7 +109,7 @@ def test_a_codebase_owns_the_results_of_its_measurements() -> None:
     code = codebase()
     counted(code, file)
     scored(code)
-    assert code.results == (Measured(counted, file, 2), Measured(scored, code, 0.5))
+    assert code.results == (Measured(counted, file, 2, code), Measured(scored, code, 0.5, code))
     assert (counted.always_print, scored.always_print) == (False, True)
 
 
@@ -138,7 +138,7 @@ def test_a_result_keeps_a_target_that_is_false() -> None:
     measured, crate = Measurement(size), Crate()
     code = Codebase(PurePath("/code"))
     assert measured(code, crate) == 0
-    assert code.results == (Measured(measured, crate, 0),)
+    assert code.results == (Measured(measured, crate, 0, code),)
 
 
 def test_a_measurement_gives_what_its_function_returns() -> None:

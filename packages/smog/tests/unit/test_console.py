@@ -121,7 +121,9 @@ def test_a_value_that_is_no_number_is_shown_as_text() -> None:
     ]
 
 
-def test_nothing_is_cut_or_broken_to_fit_the_width_of_the_output() -> None:
+@pytest.mark.parametrize("width", [60, 80, 120])
+def test_measurement_table_wraps_paths_without_losing_text(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
+    monkeypatch.setenv("COLUMNS", str(width))
     order = File("crates/app/src/domain/orders/recalculate_the_totals_of_an_order_after_a_change.rs", "a\n")
     refund = File("crates/app/src/domain/orders/recalculate_the_totals_of_an_order_after_a_refund.rs", "a\n")
     base, head = codebase(), codebase()
@@ -130,7 +132,11 @@ def test_nothing_is_cut_or_broken_to_fit_the_width_of_the_output() -> None:
         lines(code, refund)
     message = "the file is far too long and " * 6 + "must be split"
     output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base))
-    assert rows(output)[1:] == [["lines", str(order), "1", "1"], ["lines", str(refund), "1", "1"]]
+    table = output.partition("\n\n")[0]
+    assert max(map(len, table.splitlines())) <= width
+    cells = rows(table)[1:]
+    assert "".join(row[1] for row in cells) == str(order) + str(refund)
+    assert [row[2:] for row in cells if row[0]] == [["1", "1"], ["1", "1"]]
     assert f"    {refund}: {message}" in output.splitlines()
 
 
@@ -187,3 +193,43 @@ def test_the_filter_block_hides_warnings_and_the_filter_all_shows_what_passed() 
     everything = shown(Report.of(outcomes, codebase(), filter=Filter.ALL))
     assert "⚠️ Warnings (1)\n  gate score_does_not_drop\n    src/a.rs: long" in everything
     assert "✅ Passed (1)\n  policy files_are_short\n    Files should stay short." in everything
+
+
+def test_score_details_keep_the_difference_between_goal_and_observed_value() -> None:
+    from smog import Linear, Score
+    from smog import score as named_score
+
+    @Measurement
+    def count(code: Codebase) -> int:
+        return 1_000_001
+
+    @named_score
+    def count_score(code: Codebase) -> Score:
+        return Score.factor(count.result(code), Linear(1_000_000, 1_000_001))
+
+    head = codebase()
+    count_score(head)
+    output = shown(Report.of([], head))
+    assert "1,000,001 measured · goal 1,000,000 or fewer" in output
+
+
+@pytest.mark.parametrize("width", [60, 80, 120])
+def test_long_contributor_paths_wrap_below_the_score_table(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
+    from smog import Linear, Score
+    from smog import score as named_score
+
+    monkeypatch.setenv("COLUMNS", str(width))
+    file = File("src/components/orders/" + "recalculate_order_totals_" * 5 + "after_refund.rs", "x\n")
+
+    @named_score
+    def size_score(code: Codebase) -> Score:
+        return Score.factor(lines.result(code, file), Linear(0, 1))
+
+    head = codebase()
+    size_score(head)
+    output = shown(Report.of([], head))
+    table, details = output.split("Score details")
+    assert rows(table)[1] == ["size_score", "codebase", "0.37", "no"]
+    assert "+0.63" in details
+    assert str(file) in "".join(details.split())
+    assert max(map(len, output.splitlines())) <= width

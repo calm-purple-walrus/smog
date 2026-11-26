@@ -1,10 +1,12 @@
 from collections.abc import Collection
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from typing import TYPE_CHECKING
+from typing import Protocol
 
-if TYPE_CHECKING:
-    from smog_rs.domain.rust import TypeDefinition
+
+class _HasPath(Protocol):
+    @property
+    def path(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Type:
         """Whether this type or any of its nested type arguments is a mutable reference."""
         return self.name == "&mut" or any(arg.contains_mutable_reference for arg in self.arguments)
 
-    def matches(self, other: "Type", pairs: "Collection[tuple[TypeDefinition, TypeDefinition]]") -> bool:
+    def matches(self, other: "Type", pairs: Collection[tuple[_HasPath, _HasPath]]) -> bool:
         """Whether both are the same type, if each type definition in `pairs` is taken for its partner. The types
         they are made of are compared the same way."""
         paired = {(one.path, partner.path) for one, partner in pairs}

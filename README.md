@@ -33,6 +33,10 @@ and warning it prints the policy or gate name, the first paragraph of its docstr
 and the finding. Use `--filter all` to include passed checks and other measurement results. Use `--log`
 to list individual diagnostic warnings below the report.
 
+Use `--json` to print one JSON report to stdout. It includes the filtered findings and measurements,
+the exit code, startup errors, and individual log warnings. Numeric scores retain their precision.
+Measurements with values outside JSON’s types use their text representation.
+
 ## Further reading
 
 - [Product requirements](docs/prd.md)

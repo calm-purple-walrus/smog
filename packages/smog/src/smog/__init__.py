@@ -3,9 +3,10 @@
 from smog.domain.codebase import Codebase
 from smog.domain.curves import Linear, Power, mean_by_lines
 from smog.domain.findings import Block, Warn
+from smog.domain.scores import Score
 from smog.domain.targets import File, Folder
 from smog.infrastructure.data import files, history, pull_requests
-from smog.infrastructure.script import gate, measurement, policy
+from smog.infrastructure.script import gate, measurement, policy, score
 
 __all__ = [
     "Block",
@@ -14,6 +15,7 @@ __all__ = [
     "Folder",
     "Linear",
     "Power",
+    "Score",
     "Warn",
     "files",
     "gate",
@@ -22,4 +24,5 @@ __all__ = [
     "measurement",
     "policy",
     "pull_requests",
+    "score",
 ]

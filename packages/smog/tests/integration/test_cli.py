@@ -1,5 +1,6 @@
 """The `smog` command, run on repositories and folders of its own."""
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -87,8 +88,7 @@ def findings(output: str) -> list[str]:
     return [
         line
         for line in output.splitlines()
-        if line
-        and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blockers: none", "✅ Warnings: none"))
+        if line and not line.startswith(("┏", "┃", "┡", "│", "└", "✅ Blockers: none", "✅ Warnings: none"))
     ]
 
 
@@ -405,3 +405,144 @@ def test_a_name_that_is_a_folder_and_a_revision_is_the_folder(
     repository.write("main/src/a.rs", "1\n2\n3\n4\n5\n")
     assert main(["policy", "--head=main", script]) == 1
     assert "❌ Blockers (1)\n  policy files_are_not_long\n    src/a.rs: 5 lines" in capsys.readouterr().out
+
+
+def test_json_gate_report_uses_the_same_filter_and_keeps_both_revision_values(
+    repository: GitRepository, script: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.write("src/a.rs", "1\n2\n3\n")
+    assert main(["gate", "--json", "--base", "main", "--filter", "block", script]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["exit_code"] == 1
+    assert report["measurements"] == [{"measurement": "total", "target": "codebase", "base": 3, "head": 5}]
+    (section,) = report["sections"]
+    assert (section["status"], section["count"]) == ("blocked", 1)
+    (entry,) = section["entries"]
+    assert (entry["kind"], entry["name"]) == ("gate", "files_do_not_grow")
+    assert entry["findings"] == [{"target": "src/a.rs", "message": "1 -> 3 lines"}]
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_json_command_keeps_stdout_parseable_even_at_shutdown(tmp_path: Path, broken: bool) -> None:
+    script = tmp_path / "script.py"
+    script.write_text(
+        "import atexit, logging, os, subprocess, sys\n"
+        "print('from Python')\n"
+        "os.write(1, b'from native code\\n')\n"
+        "subprocess.run([sys.executable, '-c', \"print('from a child')\"], check=True)\n"
+        "atexit.register(print, 'at shutdown')\n"
+        "logging.warning('reader warning')\n" + ("raise ValueError('load failed')" if broken else "")
+    )
+    ran = subprocess.run(
+        [str(Path(sys.executable).parent / "smog"), "policy", "--json", str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    report = json.loads(ran.stdout)
+    assert report["exit_code"] == ran.returncode == (2 if broken else 0)
+    assert report["log_warnings"] == ["reader warning"]
+    assert set(ran.stderr.splitlines()) == {"from Python", "from native code", "from a child", "at shutdown"}
+    if broken:
+        assert "load failed" in report["run_errors"][0]
+        assert report["sections"] == []
+    else:
+        assert report["run_errors"] == []
+
+
+def test_policy_reports_the_score_it_blocked_on(
+    repository: GitRepository, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.write("src/parser.py", "line\n" * 1000)
+    script = tmp_path / "policy.py"
+    script.write_text("""
+from smog import Block, Linear, Score, files, measurement, policy, score
+
+@measurement
+def lines(code, file):
+    return file.lines
+
+@score
+def file_size(code, file):
+    return Score.factor(lines.result(code, file), Linear(500, 1000))
+
+@policy
+def limit_file_size(code):
+    for file in files(code):
+        result = file_size(code, file)
+        if result.value < 0.5:
+            yield Block(file, "File size score is below 0.5", score=result)
+""")
+    assert main(["policy", "--json", str(script)]) == 1
+    report = json.loads(capsys.readouterr().out)
+    scores = {row["target"]: row for row in report["measurements"]}
+    assert scores["src/parser.py"] == {
+        "measurement": "file_size",
+        "target": "src/parser.py",
+        "head": pytest.approx(0.36787944117144233),
+        "scores": {
+            "head": {
+                "blocking": True,
+                "contributors": [
+                    {
+                        "measurement": "lines",
+                        "target": "src/parser.py",
+                        "side": "head",
+                        "observed": 1000,
+                        "goal": 500,
+                        "limit": 1000,
+                        "curve": "Linear",
+                        "impact": pytest.approx(0.6321205588285577),
+                    }
+                ],
+            }
+        },
+    }
+    assert scores["src/a.rs"]["scores"]["head"] == {"blocking": False, "contributors": []}
+    assert main(["policy", str(script)]) == 1
+    output = capsys.readouterr().out
+    assert ["file_size", "src/parser.py", "0.37", "yes"] in table(output)
+    summary, details = output.split("Score details", 1)
+    assert "1,000 measured" not in summary
+    assert "if only the listed factor reaches 1" in details
+    assert "+0.63  lines · 1,000 measured · goal 500 or fewer" in details
+    assert "policy limit_file_size" in output
+
+
+def test_gate_keeps_blocking_and_unavailable_scores_with_their_revision(
+    repository: GitRepository, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repository.write("src/a.rs", "line\n" * 4)
+    script = tmp_path / "gate.py"
+    script.write_text("""
+from smog import Block, Linear, Score, files, gate, measurement, score
+
+@measurement
+def lines(code):
+    return sum(file.lines for file in files(code))
+
+@score
+def size(code):
+    return Score.factor(lines.result(code), Linear(3, 6))
+
+@score
+def review(code):
+    raise ValueError("missing review")
+
+@gate
+def compare(base, head):
+    if size(head).value < size(base).value:
+        yield Block(head, "score fell", score=size(head))
+    review(head)
+""")
+    assert main(["gate", "--json", str(script)]) == 1
+    rows = {row["measurement"]: row for row in json.loads(capsys.readouterr().out)["measurements"]}
+    before, after = rows["size"]["scores"]["base"], rows["size"]["scores"]["head"]
+    assert before == {"blocking": False, "contributors": []}
+    assert after["blocking"] and after["contributors"][0]["side"] == "head"
+    assert rows["review"]["head"] is None
+    assert rows["review"]["scores"]["head"]["error"] == "ValueError: missing review"
+    assert main(["gate", str(script)]) == 1
+    output = capsys.readouterr().out
+    assert ["size", "codebase", "1.00", "no", "0.37", "yes"] in table(output)
+    assert "unavailable" in output and "ValueError: missing review" in output

@@ -68,7 +68,7 @@ def mutants(
     codebase: Codebase, name: str = "calc", build_settings: BuildSettings = DEFAULT, folder: str | None = None
 ) -> Mutants:
     """The mutants of the crate, whose manifest is in `folder`, or in `crates/<name>`."""
-    crate = Crate(name, CodebasePath(folder or f"crates/{name}"))
+    crate = Crate(name=name, folder=CodebasePath(folder or f"crates/{name}"))
     return CargoMutants().mutants(codebase, crate, build_settings)
 
 
