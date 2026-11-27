@@ -1,0 +1,318 @@
+import asyncio
+import json
+import time
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path, PurePath, PurePosixPath
+from typing import Any, get_args
+
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKError,
+    CLINotFoundError,
+    ContentBlock,
+    EffortLevel,
+    RateLimitEvent,
+    RateLimitInfo,
+    ResultError,
+    ResultMessage,
+    ServerToolResultBlock,
+    ServerToolUseBlock,
+    TextBlock,
+    ThinkingBlock,
+    ToolResultBlock,
+    ToolUseBlock,
+    UserMessage,
+    query,
+)
+from claude_agent_sdk import Message as SdkMessage
+from pydantic import BaseModel, Field, ValidationError
+
+from smog.domain.paths import CodebasePath
+from smog.ports import DependencyError
+from smog_agents.domain.agents import Agent, Answer, Question, Tool
+from smog_agents.domain.shapes import Json, Schema
+from smog_agents.domain.transcripts import (
+    Action,
+    ListFiles,
+    Message,
+    Other,
+    Read,
+    Search,
+    Step,
+    ToolUse,
+    Transcript,
+    relative_to_codebase,
+)
+from smog_agents.domain.usage import KnownUsage, ToolSettings, Usage, UsageLimit
+from smog_agents.ports.agent_session import AgentSession, NoAnswer, NotInstalled, NotLoggedIn, UsageLimitReached
+
+_TOOLS = ("Read", "Grep", "Glob")
+
+_EFFORTS: dict[str, EffortLevel] = {effort: effort for effort in get_args(EffortLevel)}
+"""The efforts that the SDK's type names. Claude Code answers with its default effort to any other."""
+
+
+class UnknownEffort(DependencyError):
+    """Claude Code does not take the agent's effort."""
+
+    def __init__(self, agent: Agent):
+        super().__init__(f"Claude Code has no effort {agent.effort.name!r}: it takes {', '.join(_EFFORTS)}")
+        self.agent = agent
+
+
+class ClaudeCodeError(DependencyError):
+    """Claude Code failed, or said something that cannot be read."""
+
+    def __init__(self, agent: Agent, error: Exception):
+        super().__init__(f"{agent} failed: {error}")
+        self.agent = agent
+        self.error = error
+
+
+class ClaudeCode(AgentSession):
+    """Claude Code as the user has logged in and set it up. Of its built-in tools, its agents may use only Read, Grep
+    and Glob; the tools of MCP servers that the user's or the codebase's settings allow may be usable too. Claude
+    Code writes no record of a question to disk. Its usage is unknown until its first answer of the run."""
+
+    def __init__(self, settings: ToolSettings, program: Path | None = None):
+        """`program` is the Claude Code program to run in place of the one that the SDK bundles."""
+        self._settings = settings
+        self._program = program
+        self._usage = KnownUsage()
+        self._last_start: float | None = None
+        """When the last session started, in seconds of `time.monotonic`. None before the first."""
+
+    def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
+        """Raises UnknownEffort, before Claude Code runs, for an effort that Claude Code does not take."""
+        options = self._options(folder, schema, agent)
+        given = Path(folder).absolute()
+        session = _Session(_Steps(PurePosixPath(given.resolve()), PurePosixPath(given)))
+
+        self._wait_to_start()
+        asyncio.run(self._run(question.text, options, session, agent))
+
+        if session.answer is None:
+            raise NoAnswer(agent, session.said)
+        return Answer(session.answer, agent, session.steps.transcript())
+
+    def usage(self) -> Usage | None:
+        now = datetime.now(UTC)
+        limit = self._usage.limit_at(now)
+
+        if limit is not None:
+            raise UsageLimitReached(Tool.CLAUDE_CODE, limit.resets_at)
+
+        return self._usage.tightest(now)
+
+    def _wait_to_start(self) -> None:
+        """Waits until the settings let the next session start, and notes when it starts."""
+        now = time.monotonic()
+        time.sleep(self._settings.start_at(self._last_start, now) - now)
+        self._last_start = time.monotonic()
+
+    def _options(self, folder: PurePath, schema: Schema, agent: Agent) -> ClaudeAgentOptions:
+        effort = _EFFORTS.get(agent.effort.name)
+        if effort is None:
+            raise UnknownEffort(agent)
+
+        return ClaudeAgentOptions(
+            cwd=Path(folder),
+            cli_path=self._program,
+            model=agent.model.name,
+            effort=effort,
+            tools=list(_TOOLS),
+            allowed_tools=list(_TOOLS),
+            permission_mode="dontAsk",
+            system_prompt={"type": "preset", "preset": "claude_code"},
+            extra_args={"no-session-persistence": None},
+            output_format={"type": "json_schema", "schema": schema.json},
+        )
+
+    async def _run(self, prompt: str, options: ClaudeAgentOptions, session: "_Session", agent: Agent) -> None:
+        """Runs one session and notes what its messages say."""
+        try:
+            async for message in query(prompt=prompt, options=options):
+                self._note(message, session)
+        except (ClaudeSDKError, ValidationError) as error:
+            raise _error(error, session, agent) from error
+
+    def _note(self, message: SdkMessage, session: "_Session") -> None:
+        """Notes what the message says about how the session ends and what the agent did, and records the usage it
+        tells of."""
+        match message:
+            case ResultMessage(is_error=False, structured_output=answer, result=said):
+                session.answer = answer
+                session.said = said
+            case AssistantMessage(error="authentication_failed"):
+                session.logged_out = True
+            case AssistantMessage(content=blocks):
+                session.steps.add(blocks, by_agent=True)
+            case UserMessage(content=str() as text):
+                session.steps.add([TextBlock(text)], by_agent=False)
+            case UserMessage(content=list() as blocks):
+                session.steps.add(blocks, by_agent=False)
+            case RateLimitEvent(rate_limit_info=info):
+                self._record_usage(info, session)
+            case _:
+                pass
+
+    def _record_usage(self, info: RateLimitInfo, session: "_Session") -> None:
+        """Records the windows that the event tells of, and the usage limit when Claude Code has reached it."""
+        windows = _RateLimitWindows.model_validate(info.raw).usage()
+        self._usage = self._usage.with_windows(windows)
+
+        if info.status == "rejected":
+            session.limit = _limit(info)
+            self._usage = self._usage.with_limit(session.limit)
+
+
+class _Steps:
+    """The steps of the transcript of one session."""
+
+    def __init__(self, resolved: PurePosixPath, given: PurePosixPath):
+        """`resolved` is the codebase's folder with its symbolic links resolved, which is Claude Code's working
+        folder; `given` is the absolute folder as given. The agent may name a path in the folder in either form."""
+        self._resolved = resolved
+        self._given = given
+        self._steps: list[Step] = []
+        self._uses: dict[str, tuple[int, ToolUse]] = {}
+        """Each tool use by its id, with its place in the steps."""
+
+    def add(self, blocks: list[ContentBlock], by_agent: bool) -> None:
+        """Adds what the blocks of a message say. `by_agent` tells whether the agent wrote the message, or Claude
+        Code wrote it to the agent."""
+        for block in blocks:
+            match block:
+                case TextBlock(text=text) if by_agent:
+                    self._steps.append(Message(text))
+                case TextBlock(text=text):
+                    self._steps.append(Other("user", text))
+                case ThinkingBlock(thinking=thinking):
+                    self._steps.append(Other("thinking", thinking))
+                case ToolUseBlock(id=use, name=name, input=given):
+                    self._use(use, ToolUse(name, _json(given), self._actions(name, given), None))
+                case ServerToolUseBlock(id=use, name=name, input=given):
+                    self._use(use, ToolUse(name, _json(given), (), None))
+                case ToolResultBlock(tool_use_id=use, content=content):
+                    self._output(use, _output(content))
+                case ServerToolResultBlock(tool_use_id=use, content=content):
+                    self._output(use, _json(content))
+
+    def transcript(self) -> Transcript:
+        return Transcript(tuple(self._steps))
+
+    def _use(self, use: str, step: ToolUse) -> None:
+        self._uses[use] = (len(self._steps), step)
+        self._steps.append(step)
+
+    def _output(self, use: str, output: str | None) -> None:
+        """Gives the tool use its output, which comes in a later message. An output whose use the steps do not hold
+        is a step of its own."""
+        match self._uses.get(use):
+            case (at, step):
+                self._steps[at] = replace(step, output=output)
+            case None:
+                self._steps.append(Other("tool_result", output or ""))
+
+    def _actions(self, tool: str, given: dict[str, Any]) -> tuple[Action, ...]:
+        """The reads, searches and listings of files that a use of a built-in tool makes."""
+        match tool:
+            case "Read":
+                read = _ReadInput.model_validate(given)
+                return (Read(self._path(read.file_path)),)
+            case "Grep":
+                grep = _PatternInput.model_validate(given)
+                return (Search(grep.pattern, self._optional_path(grep.path)),)
+            case "Glob":
+                glob = _PatternInput.model_validate(given)
+                return (ListFiles(glob.pattern, self._optional_path(glob.path)),)
+            case _:
+                return ()
+
+    def _path(self, named: str) -> CodebasePath | PurePosixPath:
+        """The path that Claude Code names, as the transcript gives it. A relative path is taken within Claude Code's
+        working folder."""
+        return relative_to_codebase(self._resolved / named, (self._resolved, self._given))
+
+    def _optional_path(self, named: str | None) -> CodebasePath | PurePosixPath | None:
+        return None if named is None else self._path(named)
+
+
+@dataclass
+class _Session:
+    """What one session said."""
+
+    steps: _Steps
+    answer: Json = None
+    """None until a result gives the answer, which is never null: its schema is that of an object."""
+    said: str | None = None
+    """The text of the result."""
+    logged_out: bool = False
+    limit: UsageLimit | None = None
+
+
+class _ReadInput(BaseModel):
+    """The input of Read, which the SDK leaves untyped."""
+
+    file_path: str
+
+
+class _PatternInput(BaseModel):
+    """The input of Grep and of Glob, which the SDK leaves untyped."""
+
+    pattern: str
+    path: str | None = None
+
+
+class _Window(BaseModel):
+    utilization: float = Field(ge=0, le=1)
+    resets_at: datetime = Field(alias="resetsAt")
+
+    def usage(self) -> Usage:
+        return Usage(self.utilization, self.resets_at)
+
+
+class _RateLimitWindows(BaseModel):
+    """The windows of a rate limit event, with the share used of each. The SDK leaves them untyped."""
+
+    unified_windows: dict[str, _Window] = Field(alias="unifiedWindows")
+
+    def usage(self) -> dict[str, Usage]:
+        return {name: window.usage() for name, window in self.unified_windows.items()}
+
+
+def _limit(info: RateLimitInfo) -> UsageLimit:
+    if info.resets_at is None:
+        return UsageLimit(None)
+    return UsageLimit(datetime.fromtimestamp(info.resets_at, UTC))
+
+
+def _output(content: str | list[dict[str, Any]] | None) -> str | None:
+    match content:
+        case list():
+            # Blocks, such as text and images, which the SDK leaves untyped: the transcript gives their JSON.
+            return _json(content)
+        case _:
+            return content
+
+
+def _json(value: dict[str, Any] | list[dict[str, Any]]) -> str:
+    """A value that the SDK leaves untyped, as the transcript gives it."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _error(error: ClaudeSDKError | ValidationError, session: _Session, agent: Agent) -> DependencyError:
+    """The port's error for a session that ended with `error`, given what the session said before."""
+    match error:
+        case CLINotFoundError():
+            return NotInstalled(Tool.CLAUDE_CODE)
+        case ResultError() if session.limit is not None:
+            return UsageLimitReached(Tool.CLAUDE_CODE, session.limit.resets_at)
+        case ResultError() if session.logged_out:
+            return NotLoggedIn(Tool.CLAUDE_CODE)
+        case ResultError(subtype="error_max_structured_output_retries", result=said):
+            return NoAnswer(agent, said)
+        case _:
+            return ClaudeCodeError(agent, error)

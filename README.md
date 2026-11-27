@@ -44,4 +44,5 @@ Measurements with values outside JSON’s types use their text representation.
 
 - [Product requirements](docs/prd.md)
 - [Rust policy API and example](packages/smog-rs/README.md)
+- [Agent policy API and example](packages/smog-agents/README.md)
 - [Architecture](docs/architecture.md)

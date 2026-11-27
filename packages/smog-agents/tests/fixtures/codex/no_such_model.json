@@ -1,0 +1,201 @@
+{
+ "initialize": [
+  {
+   "result": {
+    "userAgent": "codex_python_sdk/0.172.0",
+    "codexHome": "/home/.codex",
+    "platformFamily": "unix",
+    "platformOs": "macos"
+   },
+   "then": []
+  }
+ ],
+ "thread/start": [
+  {
+   "result": {
+    "thread": {
+     "id": "01a21a3d-4130-7340-9170-6125fde24154",
+     "environments": [
+      {
+       "environmentId": "local",
+       "cwd": "/code",
+       "runtimeWorkspaceRoots": [
+        "/code"
+       ]
+      }
+     ],
+     "extra": null,
+     "sessionId": "01a21a3d-4130-7340-9170-6125fde24154",
+     "forkedFromId": null,
+     "attachedToThreadId": null,
+     "parentThreadId": null,
+     "preview": "",
+     "ephemeral": true,
+     "section": null,
+     "sectionEnteredAt": null,
+     "projectId": null,
+     "historyMode": "paginated",
+     "modelProvider": "openai",
+     "model": "no-such-model-smog",
+     "reasoningEffort": "medium",
+     "createdAt": 1795736551,
+     "updatedAt": 1795736551,
+     "recencyAt": 1795736551,
+     "status": {
+      "type": "idle"
+     },
+     "path": null,
+     "cwd": "/code",
+     "cliVersion": "0.172.0",
+     "originator": "codex_python_sdk",
+     "source": "vscode",
+     "canAcceptDirectInput": true,
+     "threadSource": null,
+     "agentNickname": null,
+     "agentRole": null,
+     "gitInfo": null,
+     "name": null,
+     "daybreakEnabled": null,
+     "daybreakProgramPropagationEnrolled": false,
+     "turns": []
+    },
+    "model": "no-such-model-smog",
+    "modelProvider": "openai",
+    "serviceTier": "default",
+    "disabledPluginIds": [],
+    "cwd": "/code",
+    "runtimeWorkspaceRoots": [
+     "/code"
+    ],
+    "instructionSources": [],
+    "approvalPolicy": "never",
+    "approvalsReviewer": "user",
+    "sandbox": {
+     "type": "readOnly",
+     "networkAccess": false
+    },
+    "activePermissionProfile": null,
+    "reasoningEffort": "medium",
+    "multiAgentMode": "explicitRequestOnly"
+   },
+   "then": []
+  }
+ ],
+ "turn/start": [
+  {
+   "result": {
+    "turn": {
+     "id": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+     "rootTurnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+     "items": [],
+     "itemsView": "notLoaded",
+     "status": "inProgress",
+     "error": null,
+     "startedAt": null,
+     "completedAt": null,
+     "durationMs": null
+    }
+   },
+   "then": [
+    {
+     "method": "turn/started",
+     "params": {
+      "threadId": "01a21a3d-4130-7340-9170-6125fde24154",
+      "turn": {
+       "id": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+       "rootTurnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "inProgress",
+       "error": null,
+       "startedAt": 1795736551,
+       "completedAt": null,
+       "durationMs": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21a3d-4ca3-7711-94fa-8ff8dd2ba97e",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Reply with OK",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795736554659,
+       "completedAtMs": null
+      },
+      "threadId": "01a21a3d-4130-7340-9170-6125fde24154",
+      "turnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+      "startedAtMs": 1795736554659
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21a3d-4ca3-7711-94fa-8ff8dd2ba97e",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Reply with OK",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795736554659,
+       "completedAtMs": 1795736554659
+      },
+      "threadId": "01a21a3d-4130-7340-9170-6125fde24154",
+      "turnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+      "contentTokenCount": null,
+      "completedAtMs": 1795736554659
+     }
+    },
+    {
+     "method": "error",
+     "params": {
+      "error": {
+       "message": "The 'no-such-model-smog' model is not supported when using Codex with a ChatGPT account.",
+       "codexErrorInfo": "modelNotFound",
+       "additionalDetails": null,
+       "misalignment": null
+      },
+      "willRetry": false,
+      "threadId": "01a21a3d-4130-7340-9170-6125fde24154",
+      "turnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8"
+     }
+    },
+    {
+     "method": "turn/completed",
+     "params": {
+      "threadId": "01a21a3d-4130-7340-9170-6125fde24154",
+      "turn": {
+       "id": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+       "rootTurnId": "01a21a3d-417b-74c3-b1cc-f6a0bb230ce8",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "failed",
+       "error": {
+        "message": "The 'no-such-model-smog' model is not supported when using Codex with a ChatGPT account.",
+        "codexErrorInfo": "modelNotFound",
+        "additionalDetails": null,
+        "misalignment": null
+       },
+       "startedAt": 1795736551,
+       "completedAt": 1795736555,
+       "durationMs": 3651
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

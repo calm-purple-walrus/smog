@@ -5,10 +5,11 @@
 members = ["packages/*"]
 
 [dependency-groups]
-dev = ["smog", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
+dev = ["smog", "smog-agents", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
 
 [tool.uv.sources]
 smog = { workspace = true }
+smog-agents = { workspace = true }
 smog-rs = { workspace = true }
 rust-analyzer = { git = "https://github.com/calm-purple-walrus/py-rust-analyzer.git", rev = "1f2658637e29472b1714cafc57a6b1b9c0e278e5" }
 
@@ -17,6 +18,7 @@ include = ["packages", "examples"]
 typeCheckingMode = "strict"
 executionEnvironments = [
     { root = "packages/smog", extraPaths = ["packages/smog/src"] },
+    { root = "packages/smog-agents", extraPaths = ["packages/smog-agents/src", "packages/smog/src"] },
     { root = "packages/smog-rs", extraPaths = ["packages/smog-rs/src", "packages/smog/src", "examples"] },
     { root = "examples", extraPaths = ["packages/smog/src", "packages/smog-rs/src"] },
 ]
@@ -27,4 +29,4 @@ line-length = 120
 extend-exclude = ["docs"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["smog", "smog_rs", "tests"]
+known-first-party = ["smog", "smog_agents", "smog_rs", "tests"]

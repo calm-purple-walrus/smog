@@ -1,0 +1,399 @@
+{
+ "initialize": [
+  {
+   "result": {
+    "userAgent": "codex_python_sdk/0.172.0",
+    "codexHome": "/home/.codex",
+    "platformFamily": "unix",
+    "platformOs": "macos"
+   },
+   "then": []
+  }
+ ],
+ "thread/start": [
+  {
+   "result": {
+    "thread": {
+     "id": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+     "environments": [
+      {
+       "environmentId": "local",
+       "cwd": "/code",
+       "runtimeWorkspaceRoots": [
+        "/code"
+       ]
+      }
+     ],
+     "extra": null,
+     "sessionId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+     "forkedFromId": null,
+     "attachedToThreadId": null,
+     "parentThreadId": null,
+     "preview": "",
+     "ephemeral": true,
+     "section": null,
+     "sectionEnteredAt": null,
+     "projectId": null,
+     "historyMode": "paginated",
+     "modelProvider": "openai",
+     "model": "gpt-6-luna",
+     "reasoningEffort": "medium",
+     "createdAt": 1795777663,
+     "updatedAt": 1795777663,
+     "recencyAt": 1795777663,
+     "status": {
+      "type": "idle"
+     },
+     "path": null,
+     "cwd": "/code",
+     "cliVersion": "0.172.0",
+     "originator": "codex_python_sdk",
+     "source": "vscode",
+     "canAcceptDirectInput": true,
+     "threadSource": null,
+     "agentNickname": null,
+     "agentRole": null,
+     "gitInfo": null,
+     "name": null,
+     "daybreakEnabled": null,
+     "daybreakProgramPropagationEnrolled": false,
+     "turns": []
+    },
+    "model": "gpt-6-luna",
+    "modelProvider": "openai",
+    "serviceTier": "default",
+    "disabledPluginIds": [],
+    "cwd": "/code",
+    "runtimeWorkspaceRoots": [
+     "/code"
+    ],
+    "instructionSources": [],
+    "approvalPolicy": "never",
+    "approvalsReviewer": "user",
+    "sandbox": {
+     "type": "readOnly",
+     "networkAccess": false
+    },
+    "activePermissionProfile": null,
+    "reasoningEffort": "medium",
+    "multiAgentMode": "explicitRequestOnly"
+   },
+   "then": []
+  }
+ ],
+ "turn/start": [
+  {
+   "result": {
+    "turn": {
+     "id": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+     "rootTurnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+     "items": [],
+     "itemsView": "notLoaded",
+     "status": "inProgress",
+     "error": null,
+     "startedAt": null,
+     "completedAt": null,
+     "durationMs": null
+    }
+   },
+   "then": [
+    {
+     "method": "turn/started",
+     "params": {
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turn": {
+       "id": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+       "rootTurnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "inProgress",
+       "error": null,
+       "startedAt": 1795777663,
+       "completedAt": null,
+       "durationMs": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21cb0-9af1-7190-a7d9-f8a458259646",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Your working directory holds a codebase. This question is about the file `notes.txt`.\n\nRead the file. Which number does it name, and where?",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795777665777,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "startedAtMs": 1795777665777
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21cb0-9af1-7190-a7d9-f8a458259646",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Your working directory holds a codebase. This question is about the file `notes.txt`.\n\nRead the file. Which number does it name, and where?",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795777665777,
+       "completedAtMs": 1795777665777
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "contentTokenCount": null,
+      "completedAtMs": 1795777665777
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "commandExecution",
+       "id": "exec-1774590d-9b77-4a36-b923-bf179e493962",
+       "pluginId": null,
+       "scriptPath": null,
+       "command": "/bin/zsh -lc 'cat notes.txt && pwd'",
+       "cwd": "/code",
+       "processId": "82874",
+       "source": "unifiedExecStartup",
+       "status": "inProgress",
+       "commandActions": [
+        {
+         "type": "unknown",
+         "command": "cat notes.txt && pwd"
+        }
+       ],
+       "aggregatedOutput": null,
+       "exitCode": null,
+       "durationMs": null,
+       "startedAtMs": 1795777667481,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "startedAtMs": 1795777667481
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "commandExecution",
+       "id": "exec-1774590d-9b77-4a36-b923-bf179e493962",
+       "pluginId": null,
+       "scriptPath": null,
+       "command": "/bin/zsh -lc 'cat notes.txt && pwd'",
+       "cwd": "/code",
+       "processId": "82874",
+       "source": "unifiedExecStartup",
+       "status": "completed",
+       "commandActions": [
+        {
+         "type": "unknown",
+         "command": "cat notes.txt && pwd"
+        }
+       ],
+       "aggregatedOutput": "The answer is 42.\n/code\n",
+       "exitCode": 0,
+       "durationMs": 0,
+       "startedAtMs": 1795777667481,
+       "completedAtMs": 1795777667481
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "contentTokenCount": null,
+      "completedAtMs": 1795777667481
+     }
+    },
+    {
+     "method": "thread/tokenUsage/updated",
+     "params": {
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "tokenUsage": {
+       "total": {
+        "totalTokens": 16316,
+        "inputTokens": 16279,
+        "cachedInputTokens": 0,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 37,
+        "reasoningOutputTokens": 0
+       },
+       "last": {
+        "totalTokens": 16316,
+        "inputTokens": 16279,
+        "cachedInputTokens": 0,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 37,
+        "reasoningOutputTokens": 0
+       },
+       "modelContextWindow": 258400
+      }
+     }
+    },
+    {
+     "method": "account/rateLimits/updated",
+     "params": {
+      "rateLimits": {
+       "limitId": "codex",
+       "limitName": null,
+       "normalModelSlug": null,
+       "primary": {
+        "usedPercent": 48,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796249339
+       },
+       "secondary": null,
+       "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+       },
+       "individualLimit": null,
+       "spendControlReached": null,
+       "planType": "pro",
+       "rateLimitReachedType": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0330c4b3d2e5e262016b0964844c9c87d289f1fb97f0533f3d",
+       "text": "",
+       "phase": "final_answer",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777668348,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "startedAtMs": 1795777668348
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0330c4b3d2e5e262016b0964844c9c87d289f1fb97f0533f3d",
+       "text": "{\"number\":42,\"place\":{\"file\":\"notes.txt\",\"line\":1},\"certainty\":\"sure\"}",
+       "phase": "final_answer",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777668348,
+       "completedAtMs": 1795777668898
+      },
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "contentTokenCount": 21,
+      "completedAtMs": 1795777668898
+     }
+    },
+    {
+     "method": "thread/tokenUsage/updated",
+     "params": {
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+      "tokenUsage": {
+       "total": {
+        "totalTokens": 32738,
+        "inputTokens": 32671,
+        "cachedInputTokens": 16128,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 67,
+        "reasoningOutputTokens": 0
+       },
+       "last": {
+        "totalTokens": 16422,
+        "inputTokens": 16392,
+        "cachedInputTokens": 16128,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 30,
+        "reasoningOutputTokens": 0
+       },
+       "modelContextWindow": 258400
+      }
+     }
+    },
+    {
+     "method": "account/rateLimits/updated",
+     "params": {
+      "rateLimits": {
+       "limitId": "codex",
+       "limitName": null,
+       "normalModelSlug": null,
+       "primary": {
+        "usedPercent": 48,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796249339
+       },
+       "secondary": null,
+       "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+       },
+       "individualLimit": null,
+       "spendControlReached": null,
+       "planType": "pro",
+       "rateLimitReachedType": null
+      }
+     }
+    },
+    {
+     "method": "turn/completed",
+     "params": {
+      "threadId": "01a21cb0-9198-7b62-aba6-09a016fc5316",
+      "turn": {
+       "id": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+       "rootTurnId": "01a21cb0-91e3-7881-82ed-9dec11902d63",
+       "items": [
+        {
+         "type": "agentMessage",
+         "moderation": null,
+         "id": "msg_0330c4b3d2e5e262016b0964844c9c87d289f1fb97f0533f3d",
+         "text": "{\"number\":42,\"place\":{\"file\":\"notes.txt\",\"line\":1},\"certainty\":\"sure\"}",
+         "phase": "final_answer",
+         "memoryCitation": null,
+         "delivery": null,
+         "questions": null,
+         "startedAtMs": 1795777668348,
+         "completedAtMs": 1795777668898
+        }
+       ],
+       "itemsView": "summary",
+       "status": "completed",
+       "error": null,
+       "startedAt": 1795777663,
+       "completedAt": 1795777668,
+       "durationMs": 5477
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

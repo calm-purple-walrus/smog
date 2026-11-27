@@ -1,0 +1,444 @@
+{
+ "initialize": [
+  {
+   "result": {
+    "userAgent": "codex_python_sdk/0.172.0",
+    "codexHome": "/home/.codex",
+    "platformFamily": "unix",
+    "platformOs": "macos"
+   },
+   "then": []
+  }
+ ],
+ "thread/start": [
+  {
+   "result": {
+    "thread": {
+     "id": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+     "environments": [
+      {
+       "environmentId": "local",
+       "cwd": "/code",
+       "runtimeWorkspaceRoots": [
+        "/code"
+       ]
+      }
+     ],
+     "extra": null,
+     "sessionId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+     "forkedFromId": null,
+     "attachedToThreadId": null,
+     "parentThreadId": null,
+     "preview": "",
+     "ephemeral": true,
+     "section": null,
+     "sectionEnteredAt": null,
+     "projectId": null,
+     "historyMode": "paginated",
+     "modelProvider": "openai",
+     "model": "gpt-6.2-sol",
+     "reasoningEffort": "medium",
+     "createdAt": 1795777400,
+     "updatedAt": 1795777400,
+     "recencyAt": 1795777400,
+     "status": {
+      "type": "idle"
+     },
+     "path": null,
+     "cwd": "/code",
+     "cliVersion": "0.172.0",
+     "originator": "codex_python_sdk",
+     "source": "vscode",
+     "canAcceptDirectInput": true,
+     "threadSource": null,
+     "agentNickname": null,
+     "agentRole": null,
+     "gitInfo": null,
+     "name": null,
+     "daybreakEnabled": null,
+     "daybreakProgramPropagationEnrolled": false,
+     "turns": []
+    },
+    "model": "gpt-6.2-sol",
+    "modelProvider": "openai",
+    "serviceTier": "default",
+    "disabledPluginIds": [],
+    "cwd": "/code",
+    "runtimeWorkspaceRoots": [
+     "/code"
+    ],
+    "instructionSources": [],
+    "approvalPolicy": "never",
+    "approvalsReviewer": "user",
+    "sandbox": {
+     "type": "readOnly",
+     "networkAccess": false
+    },
+    "activePermissionProfile": null,
+    "reasoningEffort": "medium",
+    "multiAgentMode": "explicitRequestOnly"
+   },
+   "then": []
+  }
+ ],
+ "turn/start": [
+  {
+   "result": {
+    "turn": {
+     "id": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+     "rootTurnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+     "items": [],
+     "itemsView": "notLoaded",
+     "status": "inProgress",
+     "error": null,
+     "startedAt": null,
+     "completedAt": null,
+     "durationMs": null
+    }
+   },
+   "then": [
+    {
+     "method": "turn/started",
+     "params": {
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turn": {
+       "id": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+       "rootTurnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "inProgress",
+       "error": null,
+       "startedAt": 1795777400,
+       "completedAt": null,
+       "durationMs": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21cac-99dd-7e72-97ef-18469ce611e6",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Your working directory holds a codebase. This question is about the file `notes.txt`.\n\nRead the file. Which number does it name, and where?",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795777403358,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "startedAtMs": 1795777403358
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21cac-99dd-7e72-97ef-18469ce611e6",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Your working directory holds a codebase. This question is about the file `notes.txt`.\n\nRead the file. Which number does it name, and where?",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795777403358,
+       "completedAtMs": 1795777403358
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "contentTokenCount": null,
+      "completedAtMs": 1795777403358
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0b07025f49bc1358016b09637ca6e487d29c8904cf729edb81",
+       "text": "",
+       "phase": "commentary",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777404742,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "startedAtMs": 1795777404742
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0b07025f49bc1358016b09637ca6e487d29c8904cf729edb81",
+       "text": "I’ll read `notes.txt` with line numbers to locate the number it names.",
+       "phase": "commentary",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777404742,
+       "completedAtMs": 1795777405217
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "contentTokenCount": 18,
+      "completedAtMs": 1795777405217
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "commandExecution",
+       "id": "exec-06cd1114-1fb7-4df1-ad40-bb68bc2ea16a",
+       "pluginId": null,
+       "scriptPath": null,
+       "command": "/bin/zsh -lc 'nl -ba notes.txt'",
+       "cwd": "/code",
+       "processId": "47305",
+       "source": "unifiedExecStartup",
+       "status": "inProgress",
+       "commandActions": [
+        {
+         "type": "read",
+         "command": "nl -ba notes.txt",
+         "name": "notes.txt",
+         "path": "/code/notes.txt"
+        }
+       ],
+       "aggregatedOutput": null,
+       "exitCode": null,
+       "durationMs": null,
+       "startedAtMs": 1795777405790,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "startedAtMs": 1795777405790
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "commandExecution",
+       "id": "exec-06cd1114-1fb7-4df1-ad40-bb68bc2ea16a",
+       "pluginId": null,
+       "scriptPath": null,
+       "command": "/bin/zsh -lc 'nl -ba notes.txt'",
+       "cwd": "/code",
+       "processId": "47305",
+       "source": "unifiedExecStartup",
+       "status": "completed",
+       "commandActions": [
+        {
+         "type": "read",
+         "command": "nl -ba notes.txt",
+         "name": "notes.txt",
+         "path": "/code/notes.txt"
+        }
+       ],
+       "aggregatedOutput": "     1\tThe answer is 42.\n",
+       "exitCode": 0,
+       "durationMs": 0,
+       "startedAtMs": 1795777405790,
+       "completedAtMs": 1795777405790
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "contentTokenCount": null,
+      "completedAtMs": 1795777405790
+     }
+    },
+    {
+     "method": "thread/tokenUsage/updated",
+     "params": {
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "tokenUsage": {
+       "total": {
+        "totalTokens": 18471,
+        "inputTokens": 18416,
+        "cachedInputTokens": 0,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 55,
+        "reasoningOutputTokens": 0
+       },
+       "last": {
+        "totalTokens": 18471,
+        "inputTokens": 18416,
+        "cachedInputTokens": 0,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 55,
+        "reasoningOutputTokens": 0
+       },
+       "modelContextWindow": 475000
+      }
+     }
+    },
+    {
+     "method": "account/rateLimits/updated",
+     "params": {
+      "rateLimits": {
+       "limitId": "codex",
+       "limitName": null,
+       "normalModelSlug": null,
+       "primary": {
+        "usedPercent": 48,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796249339
+       },
+       "secondary": null,
+       "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+       },
+       "individualLimit": null,
+       "spendControlReached": null,
+       "planType": "pro",
+       "rateLimitReachedType": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0b07025f49bc1358016b09637f67f887d29cd084e400aaddbe",
+       "text": "",
+       "phase": "final_answer",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777407482,
+       "completedAtMs": null
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "startedAtMs": 1795777407482
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "agentMessage",
+       "moderation": null,
+       "id": "msg_0b07025f49bc1358016b09637f67f887d29cd084e400aaddbe",
+       "text": "{\"number\":42,\"place\":{\"file\":\"notes.txt\",\"line\":1},\"certainty\":\"sure\"}",
+       "phase": "final_answer",
+       "memoryCitation": null,
+       "delivery": null,
+       "questions": null,
+       "startedAtMs": 1795777407482,
+       "completedAtMs": 1795777407882
+      },
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "contentTokenCount": 21,
+      "completedAtMs": 1795777407882
+     }
+    },
+    {
+     "method": "thread/tokenUsage/updated",
+     "params": {
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+      "tokenUsage": {
+       "total": {
+        "totalTokens": 37039,
+        "inputTokens": 36954,
+        "cachedInputTokens": 18304,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 85,
+        "reasoningOutputTokens": 0
+       },
+       "last": {
+        "totalTokens": 18568,
+        "inputTokens": 18538,
+        "cachedInputTokens": 18304,
+        "cacheWriteInputTokens": 0,
+        "outputTokens": 30,
+        "reasoningOutputTokens": 0
+       },
+       "modelContextWindow": 475000
+      }
+     }
+    },
+    {
+     "method": "account/rateLimits/updated",
+     "params": {
+      "rateLimits": {
+       "limitId": "codex",
+       "limitName": null,
+       "normalModelSlug": null,
+       "primary": {
+        "usedPercent": 48,
+        "windowDurationMins": 10080,
+        "resetsAt": 1796249339
+       },
+       "secondary": null,
+       "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": "0"
+       },
+       "individualLimit": null,
+       "spendControlReached": null,
+       "planType": "pro",
+       "rateLimitReachedType": null
+      }
+     }
+    },
+    {
+     "method": "turn/completed",
+     "params": {
+      "threadId": "01a21cac-8ed3-7fb2-b0f8-af738a133034",
+      "turn": {
+       "id": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+       "rootTurnId": "01a21cac-8f1e-7962-a3dc-3b2ab03f248d",
+       "items": [
+        {
+         "type": "agentMessage",
+         "moderation": null,
+         "id": "msg_0b07025f49bc1358016b09637f67f887d29cd084e400aaddbe",
+         "text": "{\"number\":42,\"place\":{\"file\":\"notes.txt\",\"line\":1},\"certainty\":\"sure\"}",
+         "phase": "final_answer",
+         "memoryCitation": null,
+         "delivery": null,
+         "questions": null,
+         "startedAtMs": 1795777407482,
+         "completedAtMs": 1795777407882
+        }
+       ],
+       "itemsView": "summary",
+       "status": "completed",
+       "error": null,
+       "startedAt": 1795777400,
+       "completedAt": 1795777407,
+       "durationMs": 7308
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

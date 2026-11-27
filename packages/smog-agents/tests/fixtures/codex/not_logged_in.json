@@ -1,0 +1,229 @@
+{
+ "initialize": [
+  {
+   "result": {
+    "userAgent": "codex_python_sdk/0.172.0",
+    "codexHome": "/home/.codex",
+    "platformFamily": "unix",
+    "platformOs": "macos"
+   },
+   "then": []
+  }
+ ],
+ "account/read": [
+  {
+   "result": {
+    "account": null,
+    "userId": null,
+    "requiresOpenaiAuth": true,
+    "workspaceRouting": null
+   },
+   "then": []
+  }
+ ],
+ "account/rateLimits/read": [
+  {
+   "error": {
+    "code": -32600,
+    "message": "codex account authentication required to read rate limits"
+   },
+   "then": []
+  }
+ ],
+ "thread/start": [
+  {
+   "result": {
+    "thread": {
+     "id": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+     "environments": [
+      {
+       "environmentId": "local",
+       "cwd": "/code",
+       "runtimeWorkspaceRoots": [
+        "/code"
+       ]
+      }
+     ],
+     "extra": null,
+     "sessionId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+     "forkedFromId": null,
+     "attachedToThreadId": null,
+     "parentThreadId": null,
+     "preview": "",
+     "ephemeral": true,
+     "section": null,
+     "sectionEnteredAt": null,
+     "projectId": null,
+     "historyMode": "paginated",
+     "modelProvider": "openai",
+     "model": "gpt-6-luna",
+     "reasoningEffort": null,
+     "createdAt": 1795736566,
+     "updatedAt": 1795736566,
+     "recencyAt": 1795736566,
+     "status": {
+      "type": "idle"
+     },
+     "path": null,
+     "cwd": "/code",
+     "cliVersion": "0.172.0",
+     "originator": "codex_python_sdk",
+     "source": "vscode",
+     "canAcceptDirectInput": true,
+     "threadSource": null,
+     "agentNickname": null,
+     "agentRole": null,
+     "gitInfo": null,
+     "name": null,
+     "daybreakEnabled": null,
+     "daybreakProgramPropagationEnrolled": false,
+     "turns": []
+    },
+    "model": "gpt-6-luna",
+    "modelProvider": "openai",
+    "serviceTier": null,
+    "disabledPluginIds": [],
+    "cwd": "/code",
+    "runtimeWorkspaceRoots": [
+     "/code"
+    ],
+    "instructionSources": [],
+    "approvalPolicy": "never",
+    "approvalsReviewer": "user",
+    "sandbox": {
+     "type": "readOnly",
+     "networkAccess": false
+    },
+    "activePermissionProfile": null,
+    "reasoningEffort": null,
+    "multiAgentMode": "explicitRequestOnly"
+   },
+   "then": []
+  }
+ ],
+ "turn/start": [
+  {
+   "result": {
+    "turn": {
+     "id": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+     "rootTurnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+     "items": [],
+     "itemsView": "notLoaded",
+     "status": "inProgress",
+     "error": null,
+     "startedAt": null,
+     "completedAt": null,
+     "durationMs": null
+    }
+   },
+   "then": [
+    {
+     "method": "turn/started",
+     "params": {
+      "threadId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+      "turn": {
+       "id": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+       "rootTurnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "inProgress",
+       "error": null,
+       "startedAt": 1795736566,
+       "completedAt": null,
+       "durationMs": null
+      }
+     }
+    },
+    {
+     "method": "item/started",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21a3d-7cb6-7cf3-a207-500452d94758",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Reply with OK",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795736566966,
+       "completedAtMs": null
+      },
+      "threadId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+      "turnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+      "startedAtMs": 1795736566966
+     }
+    },
+    {
+     "method": "item/completed",
+     "params": {
+      "item": {
+       "type": "userMessage",
+       "id": "01a21a3d-7cb6-7cf3-a207-500452d94758",
+       "clientId": null,
+       "content": [
+        {
+         "type": "text",
+         "text": "Reply with OK",
+         "text_elements": []
+        }
+       ],
+       "startedAtMs": 1795736566966,
+       "completedAtMs": 1795736566966
+      },
+      "threadId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+      "turnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+      "contentTokenCount": null,
+      "completedAtMs": 1795736566966
+     }
+    },
+    {
+     "method": "error",
+     "params": {
+      "error": {
+       "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a60cc0cd8b36e50e-TXL, request id: req_1aabca0090da43b1aba278e3716c68a5",
+       "codexErrorInfo": {
+        "httpConnectionFailed": {
+         "httpStatusCode": 401
+        }
+       },
+       "additionalDetails": null,
+       "misalignment": null
+      },
+      "willRetry": false,
+      "threadId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+      "turnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088"
+     }
+    },
+    {
+     "method": "turn/completed",
+     "params": {
+      "threadId": "01a21a3d-7bd8-7ce3-b58a-90b3f9d141a2",
+      "turn": {
+       "id": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+       "rootTurnId": "01a21a3d-7be0-7d60-9366-2d7cc6d4b088",
+       "items": [],
+       "itemsView": "notLoaded",
+       "status": "failed",
+       "error": {
+        "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: a60cc0cd8b36e50e-TXL, request id: req_1aabca0090da43b1aba278e3716c68a5",
+        "codexErrorInfo": {
+         "httpConnectionFailed": {
+          "httpStatusCode": 401
+         }
+        },
+        "additionalDetails": null,
+        "misalignment": null
+       },
+       "startedAt": 1795736566,
+       "completedAt": 1795736583,
+       "durationMs": 16728
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
