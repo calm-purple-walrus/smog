@@ -293,7 +293,7 @@ def test_a_run_that_cannot_start_exits_with_2_and_says_why(
     repository: GitRepository, script: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["policy", str(tmp_path / "missing.py")]) == 2
-    assert "missing.py could not be read" in capsys.readouterr().err
+    assert "missing.py could not be read" in " ".join(capsys.readouterr().err.split())
     (tmp_path / "broken.py").write_text("import nothing_of_this_name\n")
     assert main([str(tmp_path / "broken.py")]) == 2
     assert "ModuleNotFoundError" in capsys.readouterr().err
