@@ -51,7 +51,15 @@ jobs:
           rustup default 1.100.0
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-mutants@27.1.0,actionlint
+          tool: cargo-mutants@27.1.0
+      - name: Install actionlint
+        run: |
+          mkdir -p "$RUNNER_TEMP/actionlint-bin"
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.11/scripts/download-actionlint.bash \
+            -o "$RUNNER_TEMP/download-actionlint.bash"
+          bash "$RUNNER_TEMP/download-actionlint.bash" 1.7.11 "$RUNNER_TEMP/actionlint-bin"
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
       - name: Install locked dependencies
         run: uv sync --locked
       - name: Lint and type-check
