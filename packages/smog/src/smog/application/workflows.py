@@ -1,13 +1,16 @@
 """The workflows. Each is an object: it receives its ports when it is created, and is then called with domain
 models only."""
 
+import asyncio
+from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from pathlib import Path
 
+from smog.application.evaluation import Evaluation
 from smog.domain.codebase import Codebase, CodebaseName, Revision
 from smog.domain.files import Files
 from smog.domain.history import History
-from smog.domain.policies import Gate, Kind, Policy
+from smog.domain.policies import Gate, Kind, Outcome, Policy
 from smog.domain.pull_requests import PullRequest
 from smog.domain.report import Filter, Report
 from smog.ports import CodeHost, FileAccess, Repository
@@ -32,20 +35,61 @@ class Run:
         policies: list[Policy],
         gates: list[Gate],
         filter: Filter,
+        *,
+        on_rule_complete: Callable[[], None] | None = None,
+        on_rule_start: Callable[[Policy | Gate], None] | None = None,
+    ) -> Report:
+        return _run_sync(
+            lambda: self.arun(
+                kind,
+                head,
+                base,
+                policies,
+                gates,
+                filter,
+                on_rule_complete=on_rule_complete,
+                on_rule_start=on_rule_start,
+            )
+        )
+
+    async def arun(
+        self,
+        kind: Kind,
+        head: CodebaseName,
+        base: CodebaseName | None,
+        policies: list[Policy],
+        gates: list[Gate],
+        filter: Filter,
+        *,
+        on_rule_complete: Callable[[], None] | None = None,
+        on_rule_start: Callable[[Policy | Gate], None] | None = None,
     ) -> Report:
         current = self._codebase(head, Codebase(Path(".")))
-        if kind is Kind.POLICY:
-            report = RunPolicies()(current, policies)
-        else:
-            before = (
-                self._codebase(base, current)
-                if base is not None
-                else self._export(current, self._find_base(current, current.revision or _HEAD))
-            )
-            if kind is Kind.GATE:
-                report = RunGates()(before, current, gates)
+        async with Evaluation():
+            if kind is Kind.POLICY:
+                report = await RunPolicies().arun(
+                    current, policies, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start
+                )
             else:
-                report = RunPolicies()(current, policies).merged(RunGates()(before, current, gates))
+                before = (
+                    self._codebase(base, current)
+                    if base is not None
+                    else self._export(current, self._find_base(current, current.revision or _HEAD))
+                )
+                if kind is Kind.GATE:
+                    report = await RunGates().arun(
+                        before, current, gates, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start
+                    )
+                else:
+                    report = (
+                        await RunPolicies().arun(
+                            current, policies, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start
+                        )
+                    ).merged(
+                        await RunGates().arun(
+                            before, current, gates, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start
+                        )
+                    )
         return replace(report, filter=filter)
 
     def _codebase(self, name: CodebaseName, repository: Codebase) -> Codebase:
@@ -56,15 +100,66 @@ class Run:
 
 class RunPolicies:
     def __call__(self, head: Codebase, policies: list[Policy]) -> Report:
-        """Calls every policy once with head, and returns the report. A head that is a git revision was first
-        written into a folder by ExportRevision."""
-        return Report.of([policy.outcome(head) for policy in policies], head)
+        """Call every policy once with head and return the report."""
+        return _run_sync(lambda: self.arun(head, policies))
+
+    async def arun(
+        self,
+        head: Codebase,
+        policies: list[Policy],
+        *,
+        on_rule_complete: Callable[[], None] | None = None,
+        on_rule_start: Callable[[Policy | Gate], None] | None = None,
+    ) -> Report:
+        return await _evaluate(policies, head, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start)
 
 
 class RunGates:
     def __call__(self, base: Codebase, head: Codebase, gates: list[Gate]) -> Report:
-        """Calls every gate once with base and head, and returns the report."""
-        return Report.of([gate.outcome(base, head) for gate in gates], head, base)
+        """Call every gate once with base and head and return the report."""
+        return _run_sync(lambda: self.arun(base, head, gates))
+
+    async def arun(
+        self,
+        base: Codebase,
+        head: Codebase,
+        gates: list[Gate],
+        *,
+        on_rule_complete: Callable[[], None] | None = None,
+        on_rule_start: Callable[[Policy | Gate], None] | None = None,
+    ) -> Report:
+        return await _evaluate(gates, head, base, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start)
+
+
+async def _evaluate(
+    rules: list[Policy] | list[Gate],
+    head: Codebase,
+    base: Codebase | None = None,
+    *,
+    on_rule_complete: Callable[[], None] | None = None,
+    on_rule_start: Callable[[Policy | Gate], None] | None = None,
+) -> Report:
+    evaluation = Evaluation.current()
+    if evaluation is None:
+        async with Evaluation():
+            return await _evaluate(rules, head, base, on_rule_complete=on_rule_complete, on_rule_start=on_rule_start)
+    codebases = (head,) if base is None else (base, head)
+    outcomes: list[Outcome] = []
+    for rule in rules:
+        if on_rule_start is not None:
+            on_rule_start(rule)
+        outcomes.append(await evaluation.outcome(rule, *codebases))
+        if on_rule_complete is not None:
+            on_rule_complete()
+    return Report.of(outcomes, head, base)
+
+
+def _run_sync[Value](operation: Callable[[], Coroutine[object, object, Value]]) -> Value:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(operation())
+    raise RuntimeError("cannot block an active event loop; use await run.arun(...)")
 
 
 class ExportRevision:

@@ -2,10 +2,11 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator
 from os.path import commonprefix
+from pprint import pformat
 from typing import TextIO
 
 import rich.console
-from rich.cells import cell_len
+from rich.cells import cell_len, set_cell_size
 from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
@@ -29,7 +30,14 @@ class Console:
             for message in messages:
                 self._console.print(Text(_printable(message, self._console.encoding)))
 
-    def show(self, report: Report) -> None:
+    def show_progress(self, messages: Collection[str]) -> None:
+        if messages:
+            self._console.print()
+            self._console.print(Text("Progress log"))
+            for message in messages:
+                self._console.print(Text(_printable(message, self._console.encoding)))
+
+    def show(self, report: Report, *, full: bool = False) -> None:
         console = self._console
         sections = {section.status: section for section in report.sections if section.entries}
         results = report.result_table
@@ -54,8 +62,8 @@ class Console:
         for severity in (Status.FAILED, Status.BLOCKED):
             if severity in sections:
                 console.print()
-                for block in diagnostics(sections[severity], console.encoding):
-                    console.print(block)
+                for block in diagnostics(sections[severity], console.encoding, full=full, width=console.width):
+                    console.print(block, soft_wrap=not full and isinstance(block, Text))
 
         for row in sorted(scores, key=lambda row: row is not primary):
             if row is not primary:
@@ -75,14 +83,26 @@ class Console:
                     console.print(block)
 
         measurements = tuple(row for row in results.rows if not row.scores)
-        if measurements:
-            console.print()
-            console.print(_results(ResultTable(results.sides, measurements), console.encoding))
+        if full and measurements:
+            scalar_rows = tuple(row for row in measurements if all(_scalar(value) for value in row.values.values()))
+            if scalar_rows:
+                console.print()
+                console.print(_results(ResultTable(results.sides, scalar_rows), console.encoding))
+            for row in measurements:
+                if row in scalar_rows:
+                    continue
+                console.print()
+                console.print(_text(f"{row.measurement.name}: {row.target}", console.encoding, "bold"))
+                for side, value in row.values.items():
+                    console.print(_text(side.value, console.encoding))
+                    console.print(
+                        _text(pformat(value, width=max(20, console.width - 4), sort_dicts=False), console.encoding)
+                    )
         for severity in (Status.WARNED, Status.PASSED):
             if severity in sections:
                 console.print()
-                for block in diagnostics(sections[severity], console.encoding):
-                    console.print(block)
+                for block in diagnostics(sections[severity], console.encoding, full=full, width=console.width):
+                    console.print(block, soft_wrap=not full and isinstance(block, Text))
 
 
 def _score_summary(row: ResultRow) -> str:
@@ -132,6 +152,10 @@ def _printable(value: object, encoding: str) -> str:
 
 def _separator(encoding: str) -> str:
     return " · " if _printable("·", encoding) == "·" else " | "
+
+
+def _scalar(value: object) -> bool:
+    return value is None or isinstance(value, bool | int | float | str) and "\n" not in str(value)
 
 
 def _value(value: object) -> str:
@@ -194,7 +218,6 @@ def contributors(
             yield Padding(cell(name), padding, expand=False)
             observation = f"{observation_header}: {observed}" if len(labels) == 1 else observed
             yield Padding(cell(f"{observation}   Target: {goal}   Potential gain: {gain}"), padding, expand=False)
-    yield Padding(Text("Each gain assumes only that row reaches its target."), (1, 0, 0, indent), expand=False)
 
 
 def _amount(number: float) -> str:
@@ -220,27 +243,49 @@ def _summary(entry: Entry) -> str:
     return summaries.pop() if len(summaries) == 1 else ""
 
 
-def _members(entry: Entry, encoding: str, indent: int) -> Iterator[Padding | Text]:
-    groups: dict[str, dict[tuple[Target, str], list[str]]] = {}
+def _members(entry: Entry, encoding: str, indent: int, *, full: bool, width: int) -> Iterator[Padding | Text]:
+    groups: dict[str, dict[tuple[int, Target, str], list[str]]] = {}
     instances: defaultdict[str, set[Target]] = defaultdict(set)
-    for finding in entry.findings:
+    for index, finding in enumerate(entry.findings):
         for group, label, member in finding.grouped_members():
             instances[label].add(finding.target)
-            groups.setdefault(group, {}).setdefault((finding.target, label), []).append(member)
+            groups.setdefault(group, {}).setdefault((index, finding.target, label), []).append(member)
 
     for group, targets in groups.items():
         yield Text()
-        yield Padding(_text(group, encoding, "bold"), (0, 0, 0, indent), expand=False)
-        grid = Table.grid(padding=(0, 2), pad_edge=False)
-        grid.add_column(overflow="fold")
-        grid.add_column(overflow="fold", ratio=1)
-        for (target, label), members in targets.items():
-            name = str(target) if len(instances[label]) > 1 else label
-            grid.add_row(_text(name, encoding), _text(", ".join(members), encoding))
-        yield Padding(grid, (0, 0, 0, indent + 4), expand=False)
+        if full:
+            yield Padding(_text(group, encoding, "bold"), (0, 0, 0, indent), expand=False)
+        else:
+            yield _compact(" " * indent + group, encoding, width, "bold")
+        rows = [
+            (str(target) if len(instances[label]) > 1 else label, ", ".join(members))
+            for (_, target, label), members in targets.items()
+        ]
+        if full:
+            grid = Table.grid(padding=(0, 2), pad_edge=False)
+            grid.add_column(overflow="fold")
+            grid.add_column(overflow="fold", ratio=1)
+            for name, members in rows:
+                grid.add_row(_text(name, encoding), _text(members, encoding))
+            yield Padding(grid, (0, 0, 0, indent + 4), expand=False)
+        else:
+            names = [" ".join(name.split()) for name, _ in rows]
+            name_width = max(cell_len(name) for name in names)
+            for name, (_, members) in zip(names, rows, strict=True):
+                gap = " " * (name_width - cell_len(name) + 2)
+                yield _compact(" " * (indent + 4) + name + gap + members, encoding, width)
 
 
-def diagnostics(section: Section, encoding: str) -> Iterator[Text | Padding]:
+def _compact(value: str, encoding: str, width: int, style: str = "") -> Text:
+    # Keep indentation and member columns, but never let embedded control lines wrap a row.
+    value = _printable(re.sub(r"[\x00-\x1f\x7f-\x9f]|\s", " ", value), encoding)
+    width = max(1, min(120, width))
+    if cell_len(value) > width:
+        value = set_cell_size(value, max(0, width - 3)) + "." * min(3, width)
+    return Text(value, style=style, no_wrap=True, overflow="crop")
+
+
+def diagnostics(section: Section, encoding: str, *, full: bool = True, width: int = 80) -> Iterator[Text | Padding]:
     if not section.entries:
         return
     label, symbol, fallback, style = _HEADINGS[section.status]
@@ -249,19 +294,36 @@ def diagnostics(section: Section, encoding: str) -> Iterator[Text | Padding]:
     entries = [(entry, _summary(entry)) for entry in section.entries]
     combined = entries[0][1] if len(entries) == 1 else ""
     title = _separator(encoding).join((label, combined)) if combined else f"{label} ({section.count})"
-    yield _text(f"{symbol} {title}".lstrip(), encoding, f"bold {style}")
+    heading = f"{symbol} {title}".lstrip()
+    yield _text(heading, encoding, f"bold {style}") if full else _compact(heading, encoding, width, f"bold {style}")
 
     for entry, summary in entries:
         if not combined:
             yield Text()
-            rule = summary or f"{entry.kind} {entry.rule.name}"
-            yield Padding(_text(rule, encoding, "bold"), (0, 0, 0, 4), expand=False)
+            name = entry.rule.display_name
+            rule = summary or (name if name != entry.rule.name else f"{entry.kind} {name}")
+            if full:
+                yield Padding(_text(rule, encoding, "bold"), (0, 0, 0, 4), expand=False)
+            else:
+                yield _compact("    " + rule, encoding, width, "bold")
         if summary:
-            yield from _members(entry, encoding, 4 if combined else 8)
+            yield from _members(entry, encoding, 4 if combined else 8, full=full, width=width)
+            for finding in entry.findings:
+                if full and finding.details:
+                    yield Padding(_text(f"{finding.target}: {finding.details}", encoding), (0, 0, 0, 8), expand=False)
         else:
-            if entry.rule.description:
+            if full and entry.rule.description:
                 yield Padding(_text(entry.rule.description, encoding), (0, 0, 0, 8), expand=False)
             for finding in entry.findings:
-                yield Padding(_text(f"{finding.target}: {finding.message}", encoding), (0, 0, 0, 8), expand=False)
+                if full:
+                    yield Padding(_text(f"{finding.target}: {finding.message}", encoding), (0, 0, 0, 8), expand=False)
+                else:
+                    message = next((line.strip() for line in finding.message.splitlines() if line.strip()), "")
+                    yield _compact(f"        {finding.target}: {' '.join(message.split())}", encoding, width)
+                if full and finding.details:
+                    yield Padding(_text(finding.details, encoding), (0, 0, 0, 8), expand=False)
         if entry.error:
-            yield Padding(_text(entry.error, encoding), (0, 0, 0, 8), expand=False)
+            if full:
+                yield Padding(_text(entry.error, encoding), (0, 0, 0, 8), expand=False)
+            else:
+                yield _compact("        " + entry.error, encoding, width)

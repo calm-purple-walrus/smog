@@ -36,16 +36,14 @@ class CodebaseName:
         return self.name
 
 
-class Measurement[Value]:
-    """A function of a codebase, or of a codebase and one of its targets. It is called only when its result is
-    needed; the codebase keeps the result, and every later call returns it. The result may be a score, another
-    number, or anything else, such as a set."""
+class MeasurementDefinition[Value]:
+    """The identity, call shape, and reporting settings shared by sync and async measurements."""
 
-    def __init__(self, function: Callable[..., Value], always_print: bool = False, *, is_score: bool = False):
+    def __init__(self, function: Callable[..., object], always_print: bool = False, *, is_score: bool = False):
         parameters = len(inspect.signature(function).parameters)
         if parameters not in (1, 2):
             raise DomainError(f"the measurement {function.__name__} must take (codebase) or (codebase, target)")
-        self._function = function
+        self._name = function.__name__
         self.label = function.__name__.replace("_", " ").capitalize()
         self._takes_target = parameters == 2
         self._always_print = always_print
@@ -53,28 +51,39 @@ class Measurement[Value]:
 
     @property
     def name(self) -> str:
-        return self._function.__name__
+        return self._name
 
     @property
     def always_print(self) -> bool:
         """Whether the report always prints the results of this measurement."""
         return self._always_print
 
+    def check_target(self, target: Target | None) -> None:
+        if self._takes_target != (target is not None):
+            takes = "(codebase, target)" if self._takes_target else "(codebase)"
+            raise DomainError(f"the measurement {self.name} takes {takes}")
+
+    def __repr__(self) -> str:
+        return f"Measurement({self.name})"
+
+
+class Measurement[Value](MeasurementDefinition[Value]):
+    """A synchronous measurement whose completed results belong to the codebase."""
+
+    def __init__(self, function: Callable[..., Value], always_print: bool = False, *, is_score: bool = False):
+        super().__init__(function, always_print, is_score=is_score)
+        self._function = function
+
     def __call__(self, codebase: "Codebase", target: Target | None = None) -> Value:
         return self.result(codebase, target).value
 
     def result(self, codebase: "Codebase", target: Target | None = None) -> "Measured[Value]":
-        if self._takes_target != (target is not None):
-            takes = "(codebase, target)" if self._takes_target else "(codebase)"
-            raise DomainError(f"the measurement {self.name} takes {takes}")
+        self.check_target(target)
         return codebase.observation(self, target)
 
     def made_of(self, codebase: "Codebase", target: Target | None) -> Value:
-        """The result, computed now. Only the codebase calls this; everything else calls the measurement."""
+        """Compute a value; only the codebase calls this directly."""
         return self._function(codebase) if target is None else self._function(codebase, target)
-
-    def __repr__(self) -> str:
-        return f"Measurement({self.name})"
 
 
 _Value_co = TypeVar("_Value_co", covariant=True)
@@ -85,7 +94,7 @@ class Measured(Generic[_Value_co]):
     """One measurement result a codebase computed. The target of a measurement of the whole codebase is the
     codebase."""
 
-    measurement: Measurement[object]
+    measurement: MeasurementDefinition[object]
     target: Target
     value: _Value_co
     codebase: "Codebase"
@@ -115,7 +124,7 @@ class Codebase(Target):
         self._repository = repository
         self._revision = revision
         self._data: dict[Hashable, object] = {}
-        self._results: dict[tuple[Measurement[object], Target | None], Measured[object]] = {}
+        self._results: dict[tuple[MeasurementDefinition[object], Target | None], Measured[object]] = {}
         self._scores: set[object] = set()
 
     @property
@@ -153,22 +162,44 @@ class Codebase(Target):
         return self.observation(measurement, target).value
 
     def observation[Value](self, measurement: Measurement[Value], target: Target | None) -> Measured[Value]:
-        key = (measurement, target)
-        if key not in self._results:
-            subject = self if target is None else target
-            try:
-                value = measurement.made_of(self, target)
-            except Exception as error:
-                if measurement.is_score:
-                    self._results[key] = Measured(measurement, subject, FailedScore(error), self)
-                raise
-            self._results[key] = Measured(measurement, subject, value, self)
-            if measurement.is_score:
-                self._scores.add(value)
-        result = self._results[key]
-        if measurement.is_score and isinstance(result.value, FailedScore):
+        result = self.recorded(measurement, target)
+        if result is not None:
+            return result
+        try:
+            value = measurement.made_of(self, target)
+        except Exception as error:
+            self.record_failure(measurement, target, error)
+            raise
+        return self.record(measurement, target, value)
+
+    def cached_data(self, key: Hashable) -> object:
+        """Previously read data. Missing data raises KeyError."""
+        return self._data[key]
+
+    def recorded[Value](
+        self, measurement: MeasurementDefinition[Value], target: Target | None
+    ) -> Measured[Value] | None:
+        result = self._results.get((measurement, target))
+        if result is not None and measurement.is_score and isinstance(result.value, FailedScore):
             raise result.value.cause
-        return cast(Measured[Value], result)
+        return cast(Measured[Value] | None, result)
+
+    def record[Value](
+        self, measurement: MeasurementDefinition[Value], target: Target | None, value: Value
+    ) -> Measured[Value]:
+        result = Measured(measurement, self if target is None else target, value, self)
+        self._results[(measurement, target)] = result
+        if measurement.is_score:
+            self._scores.add(value)
+        return result
+
+    def record_failure(
+        self, measurement: MeasurementDefinition[object], target: Target | None, error: Exception
+    ) -> None:
+        if measurement.is_score:
+            self._results[(measurement, target)] = Measured(
+                measurement, self if target is None else target, FailedScore(error), self
+            )
 
     def recorded_score(self, score: object) -> bool:
         """Whether this exact score was recorded by a named measurement on this codebase."""

@@ -1,13 +1,14 @@
-import atexit
+import asyncio
 import json
 import time
-from collections.abc import Generator
-from contextlib import contextmanager, suppress
+from collections.abc import AsyncGenerator, Generator
+from contextlib import asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path, PurePath, PurePosixPath
 
+from openai_codex.async_client import AsyncCodexClient
 from openai_codex.client import CodexClient, CodexConfig
 from openai_codex.errors import CodexError as CodexSdkError
 from openai_codex.generated.v2_all import (
@@ -62,7 +63,14 @@ from smog_agents.domain.transcripts import (
     relative_to_codebase,
 )
 from smog_agents.domain.usage import KnownUsage, ToolSettings, Usage, UsageLimit
-from smog_agents.ports.agent_session import AgentSession, NoAnswer, NotInstalled, NotLoggedIn, UsageLimitReached
+from smog_agents.ports.agent_session import (
+    AgentSession,
+    NoAnswer,
+    NotInstalled,
+    NotLoggedIn,
+    ReserveUsed,
+    UsageLimitReached,
+)
 
 _DECLINED: dict[str, JsonObject] = {
     "item/commandExecution/requestApproval": {"decision": "decline"},
@@ -104,110 +112,134 @@ class NotReadOnly(DependencyError):
 
 
 class Codex(AgentSession):
-    """Codex as the user has logged in and set it up. Its agents work in a read-only sandbox without network access
-    and are never asked for approval; the MCP servers of the user's settings run, and their tools may be usable.
-    Codex writes no record of a question to disk. `usage` asks Codex each time, except while a usage limit that Codex
-    reached holds: then it raises UsageLimitReached. Once Codex has exited, every question and `usage` raise
-    CodexError. `close` stops Codex, which otherwise runs until Python exits."""
+    """Read-only Codex questions, each with its own app-server and ephemeral thread.
+
+    Requests share only this adapter's pacing and known usage. Each server closes
+    before its question returns, including on failure or cancellation.
+    """
 
     def __init__(self, settings: ToolSettings, program: tuple[str, ...] | None = None):
-        """`program` is the command that starts an app-server in place of the SDK's `codex app-server`."""
         self._settings = settings
         self._program = program
         self._usage = KnownUsage()
         self._last_start: float | None = None
-        """When the last session started, in seconds of `time.monotonic`. None before the first."""
-        self._client: CodexClient | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._active = 0
+        self._start_lock = asyncio.Lock()
+        self._capacity: asyncio.Semaphore | None = None
 
-    def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
-        client = self._started()
-        self._wait_to_start()
-
-        with _codex_errors():
-            thread_id = _start_thread(client, folder, agent)
-            turn, items = _run_turn(client, thread_id, question, schema, agent)
-
-        if turn.error is not None:
-            raise self._error(turn.error, agent)
+    async def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
+        self._known_usage()
+        async with self._slot(), self._client() as client:
+            with _codex_errors():
+                async with self._start_lock:
+                    await self._wait_to_start()
+                    await self._read_usage(client)
+                    usage = self._known_usage()
+                    if usage is not None and usage.used >= self._settings.reserve:
+                        raise ReserveUsed(Tool.CODEX, usage, self._settings.reserve)
+                    thread_id = await _start_thread(client, folder, agent)
+                    try:
+                        turn_id = (
+                            await client.turn_start(
+                                thread_id, question.text, {"effort": agent.effort.name, "outputSchema": schema.json}
+                            )
+                        ).turn.id
+                    finally:
+                        self._last_start = time.monotonic()
+                turn, items = await _run_turn(client, turn_id)
+            if turn.error is not None:
+                raise await self._error(client, turn.error, agent)
 
         given = Path(folder).absolute()
         reply = _Reply.of(items, (PurePosixPath(given), PurePosixPath(given.resolve())))
         return Answer(_parsed(reply.answer, agent), agent, reply.transcript)
 
-    def usage(self) -> Usage | None:
+    async def usage(self) -> Usage | None:
+        self._known_usage()
+        async with self._client() as client:
+            await self._read_usage(client)
+        return self._known_usage()
+
+    def _known_usage(self) -> Usage | None:
         now = datetime.now(UTC)
         limit = self._usage.limit_at(now)
-
         if limit is not None:
             raise UsageLimitReached(Tool.CODEX, limit.resets_at)
-
-        self._read_usage()
         return self._usage.tightest(now)
 
-    def close(self) -> None:
-        """Stops Codex. A later call starts it again."""
-        if self._client is not None:
-            _stop(self._client)
-
-        self._client = None
-
-    def _wait_to_start(self) -> None:
-        """Waits until the settings let the next session start, and notes when it starts."""
-        now = time.monotonic()
-        time.sleep(self._settings.start_at(self._last_start, now) - now)
-        self._last_start = time.monotonic()
-
-    def _started(self) -> CodexClient:
-        if self._client is None:
-            self._client = self._start()
-
-        return self._client
-
-    def _start(self) -> CodexClient:
-        client = CodexClient(
-            CodexConfig(launch_args_override=self._program, experimental_api=False),
-            approval_handler=lambda method, _: _DECLINED.get(method, {}),
-        )
-
+    @asynccontextmanager
+    async def _slot(self) -> AsyncGenerator[None]:
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop:
+            if self._active:
+                raise RuntimeError("an adapter cannot be used concurrently from different event loops")
+            self._loop = loop
+            self._start_lock = asyncio.Lock()
+            limit = self._settings.max_concurrency
+            self._capacity = None if limit is None else asyncio.Semaphore(limit)
+        self._active += 1
         try:
-            client.start()
-        except FileNotFoundError as error:
-            raise NotInstalled(Tool.CODEX) from error
-        atexit.register(_stop, client)
+            if self._capacity is None:
+                yield
+            else:
+                async with self._capacity:
+                    yield
+        finally:
+            self._active -= 1
 
+    async def _wait_to_start(self) -> None:
+        while True:
+            now = time.monotonic()
+            delay = self._settings.start_at(self._last_start, now) - now
+            if delay <= 0:
+                break
+            await asyncio.sleep(delay)
+        self._known_usage()
+
+    @asynccontextmanager
+    async def _client(self) -> AsyncGenerator[AsyncCodexClient]:
+        # FIXME: Measure startup and memory costs before retaining one server per question.
+        # Separate processes isolate cancellation, but queued questions start servers
+        # before turn admission. The SDK supports shared-server conversations; sharing
+        # requires explicit lifetime ownership and cancellation scoped to each turn.
+        client = _ReadOnlyClient(CodexConfig(launch_args_override=self._program, experimental_api=False))
+        try:
+            # start() offloads process creation in the SDK. Finish that operation
+            # before closing, even when cancelled during startup.
+            try:
+                await _complete(asyncio.create_task(client.start()))
+            except FileNotFoundError as error:
+                raise NotInstalled(Tool.CODEX) from error
+            with _codex_errors():
+                await client.initialize()
+                yield client
+        finally:
+            with suppress(BrokenPipeError):
+                await _complete(asyncio.create_task(client.close()))
+
+    async def _read_usage(self, client: AsyncCodexClient) -> None:
         with _codex_errors():
-            client.initialize()
-
-        return client
-
-    def _read_usage(self) -> None:
-        """Records the usage that Codex says now. Raises NotLoggedIn when Codex is not logged in."""
-        client = self._started()
-
-        with _codex_errors():
-            account = client.account_read(GetAccountParams(refresh_token=False))
-
-        if account.account is None:
-            raise NotLoggedIn(Tool.CODEX)
-
-        # The SDK has no method for this request, so the params are serialized as the SDK serializes its own.
-        params = GetAccountRateLimitsParams(exclude_reset_credit_details=True)
-
-        with _codex_errors():
-            limits = client.request(
+            account = await client.account_read(GetAccountParams(refresh_token=False))
+            if account.account is None:
+                raise NotLoggedIn(Tool.CODEX)
+            params = GetAccountRateLimitsParams(exclude_reset_credit_details=True)
+            limits = await client.request(
                 "account/rateLimits/read",
                 params.model_dump(by_alias=True, exclude_none=True, mode="json"),
                 response_model=GetAccountRateLimitsResponse,
             )
             windows = _windows(limits.rate_limits)
-
         self._usage = self._usage.with_windows(windows)
 
-    def _error(self, error: TurnError, agent: Agent) -> DependencyError:
-        """The port's error for a turn that failed with `error`. Records a usage limit that Codex has reached."""
+    async def _error(self, client: AsyncCodexClient, error: TurnError, agent: Agent) -> DependencyError:
         match error.codex_error_info:
             case CodexErrorInfo(root=CodexErrorInfoValue.usage_limit_exceeded):
-                return self._limit_reached()
+                await self._read_usage(client)
+                tightest = self._usage.tightest(datetime.now(UTC))
+                limit = UsageLimit(None if tightest is None else tightest.resets_at)
+                self._usage = self._usage.with_limit(limit)
+                return UsageLimitReached(Tool.CODEX, limit.resets_at)
             case CodexErrorInfo(
                 root=HttpConnectionFailedCodexErrorInfo(
                     http_connection_failed=HttpConnectionFailed(http_status_code=HTTPStatus.UNAUTHORIZED)
@@ -217,15 +249,28 @@ class Codex(AgentSession):
             case _:
                 return TurnFailed(agent, error)
 
-    def _limit_reached(self) -> UsageLimitReached:
-        """Records that Codex has reached its usage limit, until its tightest window resets. Codex says when only in
-        its usage, which this reads again."""
-        self._read_usage()
-        tightest = self._usage.tightest(datetime.now(UTC))
-        limit = UsageLimit(None if tightest is None else tightest.resets_at)
 
-        self._usage = self._usage.with_limit(limit)
-        return UsageLimitReached(Tool.CODEX, limit.resets_at)
+class _ReadOnlyClient(AsyncCodexClient):
+    def __init__(self, config: CodexConfig):
+        # SDK 0.172's async constructor omits approval_handler. Its async methods
+        # delegate to _sync; initialize that client with explicit refusal until the
+        # SDK exposes this setting in its async API.
+        self._sync = CodexClient(config, approval_handler=lambda method, _: _DECLINED.get(method, {}))
+
+
+async def _complete[Value](task: asyncio.Task[Value]) -> Value:
+    """Finish a bounded SDK startup/close before propagating cancellation."""
+    completed = asyncio.gather(task, return_exceptions=True)
+    cancelled = False
+    while not completed.done():
+        try:
+            await asyncio.shield(completed)
+        except asyncio.CancelledError:
+            cancelled = True
+    completed.result()
+    if cancelled:
+        raise asyncio.CancelledError
+    return task.result()
 
 
 @contextmanager
@@ -238,15 +283,9 @@ def _codex_errors() -> Generator[None]:
         raise CodexError(error) from error
 
 
-def _stop(client: CodexClient) -> None:
-    """Stops the app-server. One that has exited leaves only a broken pipe to close."""
-    with suppress(BrokenPipeError):
-        client.close()
-
-
-def _start_thread(client: CodexClient, folder: PurePath, agent: Agent) -> str:
+async def _start_thread(client: AsyncCodexClient, folder: PurePath, agent: Agent) -> str:
     """Starts a thread in the folder that is read-only, never asks for approval and is not kept. Returns its id."""
-    thread = client.thread_start(
+    thread = await client.thread_start(
         ThreadStartParams(
             model=agent.model.name,
             cwd=str(folder),
@@ -264,17 +303,13 @@ def _start_thread(client: CodexClient, folder: PurePath, agent: Agent) -> str:
     return thread.thread.id
 
 
-def _run_turn(
-    client: CodexClient, thread_id: str, question: Question, schema: Schema, agent: Agent
-) -> tuple[Turn, list[ThreadItem]]:
-    """The agent's turn once it has completed, and the items that it completed, in order."""
-    params: JsonObject = {"effort": agent.effort.name, "outputSchema": schema.json}
-    turn_id = client.turn_start(thread_id, question.text, params).turn.id
+async def _run_turn(client: AsyncCodexClient, turn_id: str) -> tuple[Turn, list[ThreadItem]]:
+    """The completed turn and its items. The question owns and closes the server."""
     items: list[ThreadItem] = []
 
     try:
         while True:
-            match client.next_turn_notification(turn_id).payload:
+            match (await client.next_turn_notification(turn_id)).payload:
                 case ItemCompletedNotification(item=item):
                     items.append(item)
                 case TurnCompletedNotification(turn=turn):

@@ -77,4 +77,8 @@ def claude_code_output(name: str, folder: Path = Path("/code")) -> list[dict[str
 
 def codex_script(name: str, folder: Path = Path("/code")) -> dict[str, Any]:
     """The recorded script, in which `/code` stands for the folder that Codex ran in."""
-    return json.loads((FIXTURES / "codex" / name).read_text().replace("/code", str(folder)))
+    script = json.loads((FIXTURES / "codex" / name).read_text().replace("/code", str(folder)))
+    account = json.loads((FIXTURES / "codex" / "answered.json").read_text())
+    for method in ("account/read", "account/rateLimits/read"):
+        script.setdefault(method, account[method])
+    return script

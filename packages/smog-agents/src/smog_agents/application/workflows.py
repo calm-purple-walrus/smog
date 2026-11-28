@@ -4,23 +4,14 @@ domain models only."""
 from collections.abc import Mapping
 from pathlib import PurePath
 
+from smog.application.evaluation import Evaluation
 from smog.domain.codebase import Codebase
 from smog.domain.errors import PolicyError
 from smog.ports import DependencyError
 from smog_agents.domain.agents import Agent, Answer, Question, Tool
 from smog_agents.domain.shapes import Schema
-from smog_agents.domain.usage import Usage
 from smog_agents.ports.agent_session import AgentSession, ToolUnavailable
 from smog_agents.ports.shape import Shape
-
-
-class ReserveUsed(ToolUnavailable):
-    """The tool has used its reserve or more of its tightest usage window."""
-
-    def __init__(self, tool: Tool, usage: Usage, reserve: float):
-        super().__init__(tool, f"{tool} has used {usage}, its reserve is {reserve:.0%}")
-        self.usage = usage
-        self.reserve = reserve
 
 
 class NoAgentAnswered(DependencyError):
@@ -35,11 +26,10 @@ class NoAgentAnswered(DependencyError):
 
 
 class Ask:
-    def __init__(self, sessions: Mapping[Tool, AgentSession], reserves: Mapping[Tool, float]):
+    def __init__(self, sessions: Mapping[Tool, AgentSession]):
         self._sessions = sessions
-        self._reserves = reserves
 
-    def __call__[Value](
+    async def __call__[Value](
         self, codebase: Codebase, question: Question, shape: Shape[Value], agents: tuple[Agent, ...]
     ) -> Answer[Value]:
         """The answer, in the shape, of the first agent in `agents` that can answer the question. Raises UnfitShape,
@@ -53,12 +43,17 @@ class Ask:
 
         schema = shape.schema()
 
-        return codebase.data(
-            (Ask, question, shape, agents),
-            lambda: self._first_answer(codebase.folder, question, shape, schema, agents),
-        )
+        async def read() -> Answer[Value]:
+            return await self._first_answer(codebase.folder, question, shape, schema, agents)
 
-    def _first_answer[Value](
+        key = (Ask, question, shape, agents)
+        evaluation = Evaluation.current()
+        if evaluation is not None:
+            return await evaluation.data(codebase, key, read)
+        async with Evaluation() as evaluation:
+            return await evaluation.data(codebase, key, read)
+
+    async def _first_answer[Value](
         self, folder: PurePath, question: Question, shape: Shape[Value], schema: Schema, agents: tuple[Agent, ...]
     ) -> Answer[Value]:
         unavailable: dict[Tool, ToolUnavailable] = {}
@@ -67,22 +62,15 @@ class Ask:
             if agent.tool in unavailable:
                 continue
             try:
-                return self._answer(folder, question, shape, schema, agent)
+                return await self._answer(folder, question, shape, schema, agent)
             except ToolUnavailable as error:
                 unavailable[agent.tool] = error
 
         raise NoAgentAnswered(agents, unavailable)
 
-    def _answer[Value](
+    async def _answer[Value](
         self, folder: PurePath, question: Question, shape: Shape[Value], schema: Schema, agent: Agent
     ) -> Answer[Value]:
         """Raises ToolUnavailable when the agent's tool cannot answer now or has used its reserve."""
-        session = self._sessions[agent.tool]
-        usage = session.usage()
-        reserve = self._reserves[agent.tool]
-
-        if usage is not None and usage.used >= reserve:
-            raise ReserveUsed(agent.tool, usage, reserve)
-
-        answer = session.ask(folder, question, schema, agent)
+        answer = await self._sessions[agent.tool].ask(folder, question, schema, agent)
         return Answer(shape.value(answer.value, agent), agent, answer.transcript)

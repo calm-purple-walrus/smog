@@ -1,48 +1,82 @@
 # Smog
 
-Smog runs code quality policies written in Python. A policy checks one version of a codebase. A merge gate
-compares two versions. Both can report warnings or block a change.
+## What is Smog?
 
-## Run a policy
+Smog lets you define coding standards in Python, measure code health, and
+decide which changes may merge. Policies report warnings or blockers for a
+codebase; gates compare two versions of it. You choose the measurements,
+scores, and thresholds.
 
-Save this example as `policy.py`. It warns about Python files longer than 500 lines.
+Smog is modular: a language-independent core runs your policies, and optional
+plugins add support for languages and other ways to assess code.
 
-```python
-from smog import Warn, files, policy
+- [smog](packages/smog/README.md): the core, with files, Git history, pull
+  requests, measurements, scores, policies, and gates. Start here to learn
+  how they work together.
+- [smog-rs](packages/smog-rs/README.md): inspect Rust code and write policies
+  about functions, types, crates, and tests.
+- [smog-agents](packages/smog-agents/README.md): ask Claude Code or Codex
+  questions about code and use their structured answers in policies.
 
+## Thesis: Metric-Driven Agentic Coding
 
-@policy
-def long_python_files(codebase):
-    """Keep Python files at or below 500 lines."""
-    for file in files(codebase):
-        if file.path.suffix == ".py" and file.lines > 500:
-            yield Warn(file, f"{file.lines} lines")
-```
+### TL;DR
 
-From the root of this checkout, run the policy with uv and Python 3.13 or later.
+- Structure your codebase around verifyable standards.
+- Define deterministic policies using Smog's unified language in a separate
+  repository.
+- Agents automatically receive feedback from Smog about any deterministic
+  coding standard violations, but doesn't keep them from merging code unless
+  violations are severe.
+- Code health is now a budget: How much code health are you willing to pay per
+  merged PR?
+- Continuously update your policies to eliminate more and more failure modes.
 
-```sh
-uvx --from ./packages/smog smog policy --head=/path/to/repository policy.py
-```
+### Thesis
 
-Warnings allow the run to pass. A blocker or an error in a policy or gate gives exit status 1.
-If Smog cannot start the run, it exits with status 2.
+Coding agents are good at tactical work, but not at strategic thinking. Handing
+them increasingly long specs will not fix this problem: By the time your spec
+is bulletproof, you might as well have written the code yourself.
 
-By default Smog shows codebase scores, scores that changed between revisions, failed scores, and scores
-associated with visible findings. Use `--filter all` to see every recorded score.
-The first line gives the verdict, the overall score when there is one, and the warning count.
-A comparison shows the base score when it differs. Below the score, Smog lists the measurements
-that would improve it most if they reached their targets.
-Measurements marked `@measurement(always_print=True)` also appear by default.
-Use `--filter all` to include passed checks and other measurement results. Use `--log` to list log warnings.
+When coding agents receive feedback, they seem to perform close to flawless.
+For example, with the feedback from the compiler, agents virtually always
+create code that compiles.
 
-Use `--json` to print one JSON report to stdout. It includes the filtered findings and measurements,
-the exit code, startup errors, and individual log warnings. Numeric scores retain their precision.
-Measurements with values outside JSON’s types use their text representation.
+Plain language feedback is often less efficient. Agents often disregard rules
+and sometimes even fail to follow direct instructions. The same failure mode
+often turns reviews into mindless rubberstamping. Therefore, all coding
+standards that we used to define in plain language pre-2025 need to be enforced
+by direct human review.
 
-## Further reading
+However, many violations of these standards can be detected with deterministic
+methods, at least approximately. But enforcing these standard in binary (pass
+or block) during autonomous coding leads to one of two outcomes:
 
-- [Product requirements](docs/prd.md)
-- [Rust policy API and example](packages/smog-rs/README.md)
-- [Agent policy API and example](packages/smog-agents/README.md)
-- [Architecture](docs/architecture.md)
+- The release pipeline gets clogged by blocked issues that the agents can't
+  resolve.
+- Particularly headstrong agents find a workaround and merge bad code.
+
+Our thesis is that every codebase can define a deterministic metric of _code
+health_ which can be used to measure the state of the codebase. This measure
+can be used by agents to assess if their changes violate any coding standards,
+without blocking them.
+
+This provides agents with soft feedback. If they can resolve the issue, they
+might. If they can't (or won't), then we restrict their ability to merge the
+code depending on how much it reduces the code health. We call this
+_metric-driven agentic coding_.
+
+Think of code health as a budget: How much code health are you willing to pay
+per merged PR?
+
+Lack of developer hours has often kept teams from implementing these policies
+pre-2025, and their payoff was limited then, since human devs will generally
+follow coding standards. And if they don't, it's not because they are not aware
+that these standards exist, but rather due to resource limitations. Thus, code
+health metrics ended up being noise.
+
+But code is cheap now (bad code, at least), and agents cut right through this
+noise. They don't care. It should not take you make than a couple of agent
+minutes to implement some scaffold policies. What's missing is the
+infrastructure that defines and enforces these policies. That's where Smog
+comes in.

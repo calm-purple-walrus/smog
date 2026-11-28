@@ -1,6 +1,6 @@
 """What a policy or a gate finds."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from smog.domain.errors import DomainError
 from smog.domain.scores import Score
@@ -11,6 +11,7 @@ from smog.domain.targets import Target
 class Finding:
     target: Target
     message: str
+    details: str = field(default="", kw_only=True)
 
     def group_summary(self, count: int) -> str:
         """An optional description of a group of findings from the same rule."""

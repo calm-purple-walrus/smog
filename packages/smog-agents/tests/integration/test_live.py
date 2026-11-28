@@ -19,7 +19,10 @@ from smog_agents.domain.shapes import Json
 from smog_agents.domain.usage import ToolSettings
 from tests.test_support.shapes import NUMBER
 
-pytestmark = pytest.mark.skipif(os.environ.get("SMOG_AGENTS_LIVE") != "1", reason="asks the real tools")
+pytestmark = [
+    pytest.mark.anyio,
+    pytest.mark.skipif(os.environ.get("SMOG_AGENTS_LIVE") != "1", reason="asks the real tools"),
+]
 
 HAIKU = Agent.claude_code("haiku", effort="low")
 LUNA = Agent.codex("gpt-6-luna", effort="low")
@@ -43,16 +46,13 @@ def check(answer: Answer[Json], agent: Agent) -> None:
         assert number.number == 42, answer.transcript
 
 
-def test_claude_code_answers_in_the_shape_and_then_knows_its_usage(codebase: Codebase) -> None:
+async def test_claude_code_answers_in_the_shape_and_then_knows_its_usage(codebase: Codebase) -> None:
     session = ClaudeCode(ToolSettings())
-    check(session.ask(codebase.folder, WHICH_NUMBER, NUMBER.schema(), HAIKU), HAIKU)
-    assert session.usage() is not None
+    check((await session.ask(codebase.folder, WHICH_NUMBER, NUMBER.schema(), HAIKU)), HAIKU)
+    assert (await session.usage()) is not None
 
 
-def test_codex_knows_its_usage_and_answers_in_the_shape(codebase: Codebase) -> None:
+async def test_codex_knows_its_usage_and_answers_in_the_shape(codebase: Codebase) -> None:
     session = Codex(ToolSettings())
-    try:
-        assert session.usage() is not None
-        check(session.ask(codebase.folder, WHICH_NUMBER, NUMBER.schema(), LUNA), LUNA)
-    finally:
-        session.close()
+    assert (await session.usage()) is not None
+    check((await session.ask(codebase.folder, WHICH_NUMBER, NUMBER.schema(), LUNA)), LUNA)

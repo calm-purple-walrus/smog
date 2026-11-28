@@ -1,5 +1,15 @@
 # smog-rs
 
+This optional plugin supplies Rust targets and measurements to the
+[core's policies, scores, and gates](../smog/README.md). The examples below
+are Python policy scripts; the codebase they inspect is a Cargo workspace.
+
+## Run a Rust policy
+
+Use Python 3.14 or later, `uv`, and a Rust toolchain that can build the target
+workspace. The target needs an up-to-date `Cargo.lock`; run `cargo generate-lockfile`
+there if needed. From the Smog checkout root, save the following as `rust_policy.py`.
+
 Use `rust(codebase)` to inspect a Cargo workspace from a Smog policy. This policy warns when a function
 exceeds 50 lines under Clippy's `too_many_lines` counting rule.
 
@@ -16,6 +26,36 @@ def long_functions(codebase):
         if lines is not None and lines > 50:
             yield Warn(function, f"{lines} lines")
 ```
+
+```sh
+uv run --package smog-rs smog policy --head=/path/to/cargo/workspace rust_policy.py
+```
+
+The report identifies each function over the limit. `lines_of` can return
+`None` when no measurement is available, so the policy skips those functions.
+The plugin supplies the Rust model; your Python code decides what to flag.
+
+## Include tests and select features
+
+This separate script reads test code and enables all Cargo features:
+
+```python
+from smog import Warn, policy
+from smog_rs import BuildSettings, rust
+
+
+@policy
+def short_functions_including_tests(codebase):
+    workspace = rust(codebase, BuildSettings(set_test=True, features="all"))
+    for function in workspace.functions_with_bodies:
+        lines = workspace.lines_of(function)
+        if lines is not None and lines > 50:
+            yield Warn(function, f"{lines} lines including the selected test build")
+```
+
+Use `features=frozenset({"my_feature"})` to select named features instead.
+For a Cargo workspace below the codebase root, pass its relative manifest
+path: `rust(codebase, manifest_path="backend/Cargo.toml")`.
 
 ## Limitations
 

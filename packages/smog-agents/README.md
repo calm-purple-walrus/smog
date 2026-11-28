@@ -1,8 +1,8 @@
 # smog-agents
 
-Use `ask(codebase, target, prompt, shape, agents)` to ask Claude Code or Codex about a target of a codebase from a
+Use `await ask(codebase, target, prompt, shape, agents)` to ask Claude Code or Codex about a target of a codebase from a
 Smog policy. `shape` is a dataclass of the answer you expect. `agents` is an order of preference: Smog asks the
-first agent whose tool can answer now. `ask` returns an `Answer`: its `value` is an instance of the shape, its
+first agent whose tool can answer now. Awaiting `ask` returns an `Answer`: its `value` is an instance of the shape, its
 `agent` is the agent that answered, and its `transcript` is what the agent did and said to answer. Your policy turns
 the value into a measurement, a `Warn` or a `Block`.
 
@@ -29,13 +29,13 @@ class Cohesion:
 
 
 @measurement
-def cohesion(codebase):
-    return ask(codebase, codebase, PROMPT, Cohesion, AGENTS).value.rating
+async def cohesion(codebase):
+    return (await ask(codebase, codebase, PROMPT, Cohesion, AGENTS)).value.rating
 
 
 @policy
-def codebases_are_cohesive(codebase):
-    answer = ask(codebase, codebase, PROMPT, Cohesion, AGENTS)
+async def codebases_are_cohesive(codebase):
+    answer = await ask(codebase, codebase, PROMPT, Cohesion, AGENTS)
     if not answer.transcript.read:
         yield Warn(codebase, f"{answer.agent} rated the cohesion without reading a file:\n{answer.transcript}")
     elif answer.value.rating < 5:
@@ -43,15 +43,47 @@ def codebases_are_cohesive(codebase):
 
 
 @gate
-def cohesion_does_not_drop(base, head):
-    if cohesion(head) < cohesion(base):
-        yield Block(head, f"cohesion {cohesion(base)} -> {cohesion(head)}")
+async def cohesion_does_not_drop(base, head):
+    before, after = await cohesion(base), await cohesion(head)
+    if after < before:
+        yield Block(head, f"cohesion {before} -> {after}")
 ```
 
 The target is the codebase itself, a `File` or `Folder` of it, or a target of a plugin, such as a crate of smog-rs.
 The agent is told which target the question is about, and may read the whole codebase to answer. Of a target of a
 plugin, the agent is told its kind and its path, such as "the Crate `game-host`". The path of a crate is its name, so
 say in the prompt where the crate is when the agent should know.
+
+## Concurrent questions
+
+Declare agent measurements and policies with `async def`, then use `await ask(...)`.
+The existing decorators stay the same. `asyncio.gather` schedules independent questions together:
+
+```python
+import asyncio
+
+
+@policy
+async def files_have_a_purpose(codebase):
+    targets = list(files(codebase))
+    answers = await asyncio.gather(
+        *(ask(codebase, file, "Does this file state its purpose?", Purpose, AGENTS) for file in targets)
+    )
+    for file, answer in zip(targets, answers):
+        if not answer.value.clear:
+            yield Warn(file, answer.value.reason)
+```
+
+Here `Purpose` is the answer dataclass, with `clear: bool` and `reason: str` fields,
+and `files` comes from `smog`. Concurrent identical questions share one request
+within Smog's evaluation. Cancelling one waiter leaves other waiters running;
+cancelling the last waiter stops and cleans up the request. Failed questions can
+be retried. Successful answers remain cached on the codebase.
+
+Outside a Smog run, wrap a batch in `async with Evaluation():` (imported from
+`smog`) to share pending work. A standalone `await ask(...)` also works and owns
+its own temporary evaluation. The caller owns the event loop; there is no
+synchronous `ask` wrapper.
 
 ## Shapes
 
@@ -101,7 +133,7 @@ path outside the codebase is absolute. Every action gives its path in this form.
 check that the agent read it:
 
 ```python
-answer = ask(codebase, file, "Does the file say what it is for?", Purpose, AGENTS)
+answer = await ask(codebase, file, "Does the file say what it is for?", Purpose, AGENTS)
 if file.path not in answer.transcript.read:
     yield Warn(file, f"{answer.agent} answered without reading the file:\n{answer.transcript}")
 ```
@@ -161,8 +193,14 @@ The Claude Agent SDK has no public way to find its copy, so log in to Claude Cod
   installed, not logged in or at its usage limit. Any other failure, such as an unknown model, ends the measurement
   with an error: Smog does not hide it by asking another agent.
 - When no agent can answer, the error names each agent and why it was passed over.
-- Smog asks one question at a time, and starts the sessions of each tool at least 6 seconds apart. Asking from
-  several threads is not supported. A policy cannot change the 6 seconds or the 90% reserve yet.
+- Independent questions can run concurrently. By default there is no concurrency cap. Each adapter starts its
+  questions at least 6 seconds apart and checks usage before admission. Claude reports usage during a question;
+  Codex refreshes it before each turn. Already-running questions may finish after the reserve is reached.
+- `ToolSettings(max_concurrency=N)` sets an optional cap when constructing an adapter. The default is `None`.
+  `seconds_between_starts` and `reserve` configure spacing and the usage threshold. These settings are currently
+  adapter configuration; the policy API has no configuration argument.
+- An adapter supports concurrent questions on one asyncio event loop and reuse in later loops after all prior
+  calls finish. Simultaneous use from multiple threads or loops is unsupported.
 
 ## Limitations
 
@@ -173,8 +211,8 @@ The Claude Agent SDK has no public way to find its copy, so log in to Claude Cod
   again by the next call. Answers are not kept between runs.
 - After a fallback, base and head can be answered by different agents. `Answer.agent` says which agent answered.
 - A question has no time limit: it runs until the tool ends it.
-- When Codex exits during a run, its question and every later question to Codex in the run end with an error. Smog
-  does not start Codex again.
+- Every Codex question owns a separate app-server process and ephemeral thread. The process closes when the
+  question finishes or is cancelled. A crash affects that question; later calls start their own processes.
 - Codex answers with JSON in the message that its model marks as the final answer. A turn without one ends the
   measurement with an error.
 - An agent may answer without reading the codebase; its transcript shows what it read. Asked for a shape in a

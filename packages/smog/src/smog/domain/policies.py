@@ -1,6 +1,6 @@
 """Policies and gates, and what calling one gives."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncIterable, Awaitable, Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from inspect import getdoc
@@ -25,11 +25,15 @@ class Status(Enum):
     FAILED = "failed with an error"
 
 
+type Findings = Iterable[object] | AsyncIterable[object] | Awaitable[Iterable[object]]
+
+
 class Policy:
     """A function of a codebase that yields blockers and warnings. It selects its targets itself."""
 
-    def __init__(self, function: Callable[[Codebase], Iterable[object]]):
+    def __init__(self, function: Callable[[Codebase], Findings], *, name: str | None = None):
         self._function = function
+        self.display_name = name if name is not None else function.__name__
 
     @property
     def name(self) -> str:
@@ -40,14 +44,18 @@ class Policy:
         return _description(self._function)
 
     def outcome(self, codebase: Codebase) -> "Outcome":
-        return _outcome(self, lambda: self._function(codebase), codebase)
+        return _outcome(self, lambda: self.findings(codebase), codebase)
+
+    def findings(self, codebase: Codebase) -> Findings:
+        return self._function(codebase)
 
 
 class Gate:
     """A function of base and head that yields blockers and warnings. It selects its targets itself."""
 
-    def __init__(self, function: Callable[[Codebase, Codebase], Iterable[object]]):
+    def __init__(self, function: Callable[[Codebase, Codebase], Findings], *, name: str | None = None):
         self._function = function
+        self.display_name = name if name is not None else function.__name__
 
     @property
     def name(self) -> str:
@@ -58,7 +66,10 @@ class Gate:
         return _description(self._function)
 
     def outcome(self, base: Codebase, head: Codebase) -> "Outcome":
-        return _outcome(self, lambda: self._function(base, head), base, head)
+        return _outcome(self, lambda: self.findings(base, head), base, head)
+
+    def findings(self, base: Codebase, head: Codebase) -> Findings:
+        return self._function(base, head)
 
 
 @dataclass(frozen=True)
@@ -92,19 +103,29 @@ def _description(function: Callable[..., object]) -> str:
     return " ".join(line.strip() for line in paragraph.splitlines())
 
 
-def _outcome(of: Policy | Gate, call: Callable[[], Iterable[object]], *codebases: Codebase) -> Outcome:
+def _outcome(of: Policy | Gate, call: Callable[[], Findings], *codebases: Codebase) -> Outcome:
     """The outcome of `call`, which calls `of`. Any error of the function, or of a measurement it calls, makes the
     policy or gate fail with that error."""
     findings: list[Finding] = []
     try:
-        for found in call():
-            if not isinstance(found, Block | Warn):
-                raise DomainError(f"yielded {found!r}, which is neither a Block nor a Warn")
-            if isinstance(found, Block) and any(
-                not any(code.recorded_score(score) for code in codebases) for score in found.scores
-            ):
-                raise PolicyError("cite a result returned by @score for a codebase passed to this policy or gate")
-            findings.append(found)
+        produced = call()
+        if not isinstance(produced, Iterable):
+            if isinstance(produced, Coroutine):
+                produced.close()
+            raise DomainError("async policies and gates must be evaluated by Run or Evaluation")
+        for found in produced:
+            findings.append(checked_finding(found, codebases))
     except Exception as error:  # noqa: BLE001 the policy script may raise anything
         return Outcome(of, tuple(findings), f"{type(error).__name__}: {error}")
     return Outcome(of, tuple(findings))
+
+
+def checked_finding(found: object, codebases: tuple[Codebase, ...]) -> Finding:
+    """Validate the finding and the provenance of any scores it cites."""
+    if not isinstance(found, Block | Warn):
+        raise DomainError(f"yielded {found!r}, which is neither a Block nor a Warn")
+    if isinstance(found, Block) and any(
+        not any(code.recorded_score(score) for code in codebases) for score in found.scores
+    ):
+        raise PolicyError("cite a result returned by @score for a codebase passed to this policy or gate")
+    return found

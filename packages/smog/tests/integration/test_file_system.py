@@ -67,3 +67,19 @@ def test_a_repository_that_git_refuses_to_read_is_an_error(tmp_path: Path, monke
     monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
     with pytest.raises(DependencyError, match="dubious ownership"):
         read(tmp_path)
+
+
+@pytest.mark.parametrize("in_git", [False, True])
+def test_generated_reports_are_not_codebase_inputs(tmp_path: Path, in_git: bool) -> None:
+    if in_git:
+        GitRepository(tmp_path)
+    for name in (
+        ".local/smog/reports/run-one.json",
+        "subfolder/.local/smog/reports/run-two.json",
+        ".local/other.json",
+        ".local/smog/reports-example.json",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("data")
+    assert read(tmp_path) == {".local/other.json": "data", ".local/smog/reports-example.json": "data"}

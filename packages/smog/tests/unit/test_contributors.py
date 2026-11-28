@@ -29,7 +29,7 @@ def test_shared_namespaces_are_removed_without_losing_the_difference_between_tar
         ["domain", "37", "≤25", "+0.0068"],
     ]
     assert all(line.startswith("    ") for line in lines[:4])
-    assert lines[-1].strip() == "Each gain assumes only that row reaches its target."
+    assert "Each gain assumes" not in stream.getvalue()
 
 
 def test_a_narrow_ascii_terminal_keeps_the_path_threshold_direction_and_revision() -> None:

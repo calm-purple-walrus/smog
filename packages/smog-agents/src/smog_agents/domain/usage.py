@@ -53,10 +53,33 @@ class KnownUsage:
     """The usage limit that the tool last reached. None when it reached none."""
 
     def with_windows(self, windows: Mapping[str, Usage]) -> "KnownUsage":
-        """With the windows that the tool says, in place of those of the same names."""
-        return replace(self, windows={**self.windows, **windows})
+        """Merge observations without letting late replies lower usage in the same window.
+
+        A later reset identifies a newer window. Without reset identity, retain the
+        greater utilization conservatively until the run ends.
+        """
+        merged = dict(self.windows)
+        for name, incoming in windows.items():
+            previous = merged.get(name)
+            if previous is None:
+                merged[name] = incoming
+            elif previous.resets_at is not None and incoming.resets_at is not None:
+                if (
+                    incoming.resets_at > previous.resets_at
+                    or incoming.resets_at == previous.resets_at
+                    and incoming.used > previous.used
+                ):
+                    merged[name] = incoming
+            else:
+                merged[name] = Usage(max(incoming.used, previous.used), None)
+        return replace(self, windows=merged)
 
     def with_limit(self, limit: UsageLimit) -> "KnownUsage":
+        if self.limit is not None:
+            if self.limit.resets_at is None:
+                return self
+            if limit.resets_at is not None and limit.resets_at < self.limit.resets_at:
+                return self
         return replace(self, limit=limit)
 
     def limit_at(self, now: datetime) -> UsageLimit | None:
@@ -82,7 +105,12 @@ class ToolSettings:
     seconds_between_starts: float = 6.0
     """The least time between the starts of two sessions of the tool."""
 
+    max_concurrency: int | None = None
+    """The most simultaneous questions for this tool. None means unlimited."""
+
     def __post_init__(self) -> None:
+        if self.max_concurrency is not None and (type(self.max_concurrency) is not int or self.max_concurrency < 1):
+            raise DomainError("maximum concurrency must be a positive integer or None")
         if not 0 < self.reserve <= 1:
             raise DomainError(f"a reserve must be above 0 and at most 1, not {self.reserve!r}")
         if not 0 <= self.seconds_between_starts < math.inf:

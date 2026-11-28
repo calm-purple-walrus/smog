@@ -25,5 +25,5 @@ class FileSystem(FileAccess):
         return Files(
             File(path, self._file_system.text(folder / path))
             for path in listed
-            if self._file_system.is_file(folder / path)
+            if "/.local/smog/reports/" not in f"/{Path(path).as_posix()}" and self._file_system.is_file(folder / path)
         )

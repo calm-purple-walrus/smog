@@ -17,7 +17,8 @@ from typing import Any, TextIO
 
 
 def main(script: str, record: str) -> int:
-    replies: dict[str, list[dict[str, Any]]] = json.loads(Path(script).read_text())
+    replies: dict[str, Any] = json.loads(Path(script).read_text())
+    control = replies.pop("_control", {})
     used: dict[str, int] = {}
 
     with Path(record).open("a") as recorded:
@@ -31,19 +32,39 @@ def main(script: str, record: str) -> int:
                 send({"id": message["id"], "error": {"code": -32601, "message": f"no reply to {method}"}})
                 continue
 
+            if method == control.get("method") and not control.get("after_reply"):
+                pause(control, message)
+
             at = min(used.get(method, -1) + 1, len(replies[method]) - 1)
             used[method] = at
             reply = replies[method][at]
             if reply.get("exit"):
                 os._exit(1)
 
+            if method == "account/rateLimits/read" and control.get("usage_file"):
+                reply["result"]["rateLimits"]["primary"].update(
+                    usedPercent=float(Path(control["usage_file"]).read_text()),
+                    resetsAt=int(time.time()) + 3600,
+                )
             send({"id": message["id"], **{key: reply[key] for key in ("result", "error") if key in reply}})
+
+            if method == control.get("method") and control.get("after_reply"):
+                pause(control, message)
 
             for each in reply["then"]:
                 send(each)
                 if "id" in each:
                     wait_for_response(messages, each["id"])
     return 0
+
+
+def pause(control: dict[str, Any], message: dict[str, Any]) -> None:
+    started = Path(control["started"])
+    started.mkdir(exist_ok=True)
+    (started / str(os.getpid())).write_text(json.dumps({"at": time.monotonic(), "message": message}))
+    deadline = time.monotonic() + 20
+    while not Path(control["release"]).exists() and time.monotonic() < deadline:
+        time.sleep(0.005)
 
 
 def received(recorded: TextIO) -> Iterator[dict[str, Any]]:

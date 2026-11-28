@@ -1,6 +1,7 @@
 """What a smog script uses of smog-agents, and the `smog` command with such a script, with sessions that stand in
 for Claude Code and Codex."""
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path, PurePath
 
@@ -37,13 +38,13 @@ class Cohesion:
 
 
 @measurement(always_print=True)
-def cohesion(codebase):
-    return ask(codebase, codebase, PROMPT, Cohesion, AGENTS).value.rating
+async def cohesion(codebase):
+    return (await ask(codebase, codebase, PROMPT, Cohesion, AGENTS)).value.rating
 
 
 @policy
-def codebases_are_cohesive(codebase):
-    answer = ask(codebase, codebase, PROMPT, Cohesion, AGENTS)
+async def codebases_are_cohesive(codebase):
+    answer = await ask(codebase, codebase, PROMPT, Cohesion, AGENTS)
     if not answer.transcript.read:
         yield Warn(codebase, f"{answer.agent} rated the cohesion without reading a file:\\n{answer.transcript}")
     elif answer.value.rating < 5:
@@ -51,9 +52,10 @@ def codebases_are_cohesive(codebase):
 
 
 @gate
-def cohesion_does_not_drop(base, head):
-    if cohesion(head) < cohesion(base):
-        yield Block(head, f"cohesion {cohesion(base)} -> {cohesion(head)}")
+async def cohesion_does_not_drop(base, head):
+    before, after = await cohesion(base), await cohesion(head)
+    if after < before:
+        yield Block(head, f"cohesion {before} -> {after}")
 """
 
 
@@ -64,14 +66,14 @@ class Rater(AgentSession):
     def __init__(self) -> None:
         self.asked: list[str] = []
 
-    def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
+    async def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
         self.asked.append(folder.name)
         text = (Path(folder) / "rating.txt").read_text()
         rating: Json = {"rating": int(text), "reason": "rating.txt says so"}
         read = ToolUse("Read", '{"file_path": "rating.txt"}', (Read(CodebasePath("rating.txt")),), text)
         return Answer(rating, agent, Transcript((read,)))
 
-    def usage(self) -> Usage | None:
+    async def usage(self) -> Usage | None:
         return None
 
 
@@ -105,6 +107,12 @@ def test_the_smog_command_runs_a_script_that_asks_agents(
     printed = capsys.readouterr()
     lines = [line for line in printed.out.splitlines() if line and not line.startswith(("┏", "┃", "┡", "│", "└"))]
     assert (status, printed.err) == (1, "")
+    footer = lines.pop()
+    assert footer.startswith("Full report: ")
+    assert "\n\nFull report: " in printed.out
+    saved = json.loads(Path(footer.removeprefix("Full report: ")).read_text())
+    assert saved["exit_code"] == status
+    assert saved["measurements"] and saved["sections"]
     assert lines == [
         "Smog blocked · 1 warning",
         "❌ Blockers (1)",

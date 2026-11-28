@@ -1,5 +1,6 @@
 """What a smog script uses of smog-rs, with the adapters smog-rs uses, and the `smog` command with such a script."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -135,10 +136,16 @@ def test_the_smog_command_runs_a_script_that_uses_smog_rs(
 ) -> None:
     (tmp_path / "smog.py").write_text(SCRIPT)
     before = content(folders)
-    status = main([f"--head={folders / 'head'}", f"--base={folders / 'base'}", str(tmp_path / "smog.py")])
+    status = main(["--full", f"--head={folders / 'head'}", f"--base={folders / 'base'}", str(tmp_path / "smog.py")])
     printed = capsys.readouterr()
     lines = [line for line in printed.out.splitlines() if line and not line.startswith(("┏", "┃", "┡", "│", "└"))]
     assert (status, printed.err) == (1, "")
+    footer = lines.pop()
+    assert footer.startswith("Full report: ")
+    assert "\n\nFull report: " in printed.out
+    saved = json.loads(Path(footer.removeprefix("Full report: ")).read_text())
+    assert saved["exit_code"] == status
+    assert saved["measurements"] and saved["sections"]
     assert lines == [
         "Smog blocked · 2 warnings",
         "❌ Blockers (2)",

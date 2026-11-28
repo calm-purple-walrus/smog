@@ -218,3 +218,31 @@ def test_a_session_starts_the_gap_after_the_start_of_the_one_before() -> None:
     assert settings.start_at(0, 1) == 6
     assert settings.start_at(6, 6) == 12
     assert settings.start_at(12, 23) == 23
+
+
+def test_late_usage_does_not_reduce_the_current_window_or_restore_an_older_window() -> None:
+    reset = NOW + timedelta(hours=1)
+    next_reset = reset + timedelta(hours=1)
+    known = KnownUsage().with_windows({"session": Usage(0.8, reset)})
+    assert known.with_windows({"session": Usage(0.2, reset)}).tightest(NOW) == Usage(0.8, reset)
+    newer = known.with_windows({"session": Usage(0.1, next_reset)})
+    assert newer.tightest(NOW) == Usage(0.1, next_reset)
+    assert newer.with_windows({"session": Usage(0.9, reset)}).tightest(NOW) == Usage(0.1, next_reset)
+
+
+def test_usage_without_a_reset_is_conservatively_kept_for_the_run() -> None:
+    known = KnownUsage().with_windows({"session": Usage(0.8, None)})
+    assert known.with_windows({"session": Usage(0.2, NOW)}).tightest(NOW) == Usage(0.8, None)
+
+
+def test_late_rejections_do_not_shorten_a_known_usage_limit() -> None:
+    later = UsageLimit(NOW + timedelta(hours=2))
+    known = KnownUsage().with_limit(later).with_limit(UsageLimit(NOW + timedelta(hours=1)))
+    assert known.limit_at(NOW) == later
+    assert known.with_limit(UsageLimit(None)).with_limit(later).limit_at(NOW) == UsageLimit(None)
+
+
+@pytest.mark.parametrize("cap", [0, -1, 1.5, True])
+def test_concurrency_caps_are_positive_integers(cap: Any) -> None:
+    with pytest.raises(DomainError, match="maximum concurrency"):
+        ToolSettings(max_concurrency=cap)

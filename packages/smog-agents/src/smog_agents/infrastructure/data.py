@@ -21,7 +21,7 @@ SESSIONS: dict[Tool, AgentSession] = {
 what its tool said of its usage."""
 
 
-def ask[Value](
+async def ask[Value](
     codebase: Codebase, target: Target, prompt: str, shape: type[Value], agents: Sequence[Agent]
 ) -> Answer[Value]:
     """The `Answer` of the first agent in `agents`, an order of preference, that can answer the prompt about the
@@ -31,5 +31,4 @@ def ask[Value](
     tool has used its reserve in `SETTINGS`, 90%, or more of its tightest usage window, or when the tool is not
     installed, not logged in or at its usage limit. A run asks once for a codebase, target, prompt, shape and agents,
     and every later call returns that answer."""
-    reserves = {tool: settings.reserve for tool, settings in SETTINGS.items()}
-    return Ask(SESSIONS, reserves)(codebase, Question(target, prompt), PydanticShape(shape), tuple(agents))
+    return await Ask(SESSIONS)(codebase, Question(target, prompt), PydanticShape(shape), tuple(agents))

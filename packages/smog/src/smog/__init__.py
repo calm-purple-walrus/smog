@@ -1,5 +1,6 @@
 """Policies, scores and merge gates for codebases. This module exports everything a smog script uses."""
 
+from smog.application.evaluation import Evaluation
 from smog.domain.codebase import Codebase
 from smog.domain.curves import Linear, Power, mean_by_lines
 from smog.domain.findings import Block, Warn
@@ -11,6 +12,7 @@ from smog.infrastructure.script import gate, measurement, policy, score
 __all__ = [
     "Block",
     "Codebase",
+    "Evaluation",
     "File",
     "Folder",
     "Linear",

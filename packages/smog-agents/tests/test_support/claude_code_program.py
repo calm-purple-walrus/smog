@@ -15,16 +15,35 @@ from pathlib import Path
 def main(output: str, record: str, *arguments: str) -> int:
     Path(record).write_text(json.dumps({"arguments": arguments, "folder": os.getcwd(), "started": time.time()}))
     printed = [json.loads(line) for line in Path(output).read_text().splitlines()]
+    control: dict[str, object] = (
+        printed.pop(0).get("smog_test_control", {}) if printed and "smog_test_control" in printed[0] else {}
+    )
     for line in sys.stdin:
         message = json.loads(line)
         if message["type"] == "control_request":
+            if control.get("stage") == "initialize":
+                pause(control, message)
             response: dict[str, object] = {"subtype": "success", "request_id": message["request_id"], "response": {}}
             print(json.dumps({"type": "control_response", "response": response}), flush=True)
         elif message["type"] == "user":
+            if control.get("stage") == "question":
+                pause(control, message)
             for each in printed:
                 print(json.dumps(each), flush=True)
+            if control.get("stage") == "shutdown":
+                pause(control, message)
             return 0 if answered(printed) else 1
     return 1
+
+
+def pause(control: dict[str, object], message: dict[str, object]) -> None:
+    started = Path(str(control["started"]))
+    started.mkdir(exist_ok=True)
+    (started / str(os.getpid())).write_text(json.dumps({"at": time.monotonic(), "message": message}))
+    release = Path(str(control["release"]))
+    deadline = time.monotonic() + 20
+    while not release.exists() and time.monotonic() < deadline:
+        time.sleep(0.005)
 
 
 def answered(printed: list[dict[str, object]]) -> bool:

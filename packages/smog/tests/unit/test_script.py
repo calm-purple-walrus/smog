@@ -25,6 +25,7 @@ def test_smog_exports_everything_a_smog_script_uses() -> None:
         "File",
         "Folder",
         "Codebase",
+        "Evaluation",
         "Power",
         "Linear",
         "mean_by_lines",
@@ -242,3 +243,15 @@ def test_every_marked_policy_and_gate_is_loaded_whatever_name_holds_it(tmp_path:
     (tmp_path / "other.py").write_text("from smog import policy\n\n\n@policy\ndef only(codebase):\n    return ()\n")
     other = load(tmp_path / "other.py")
     assert ([each.name for each in other.policies], other.gates) == (["only"], [])
+
+
+def test_policy_and_gate_accept_the_existing_function_keyword() -> None:
+    def check(code: Codebase) -> list[object]:
+        return [Warn(A, "warning")]
+
+    def compare(base: Codebase, head: Codebase) -> list[object]:
+        return [Block(A, "blocker")]
+
+    head = codebase()
+    assert policy(function=check).outcome(head).status is Status.WARNED
+    assert gate(function=compare).outcome(head, head).status is Status.BLOCKED

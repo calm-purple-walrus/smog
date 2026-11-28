@@ -1,53 +1,76 @@
 """The smog script: what marks its measurements, policies and gates, and how Smog loads it."""
 
+import inspect
 import sys
 import traceback
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable
 from copy import copy
 from dataclasses import dataclass
 from functools import wraps
 from pathlib import Path
 from types import ModuleType, TracebackType
-from typing import Any, Protocol, overload
+from typing import Any, Protocol, cast, overload
 
+from smog.application.evaluation import AsyncMeasurement
 from smog.domain.codebase import Codebase, Measurement
 from smog.domain.errors import PolicyError
-from smog.domain.policies import Gate, Policy
+from smog.domain.policies import Findings, Gate, Policy
 from smog.domain.scores import Score
 
 
+# The general value overload also admits awaitables; the async overload must take precedence.
 class _Marks(Protocol):
+    @overload
+    def __call__[Value](self, function: Callable[..., Awaitable[Value]], /) -> AsyncMeasurement[Value]: ...  # pyright: ignore[reportOverlappingOverload]
+    @overload
     def __call__[Value](self, function: Callable[..., Value], /) -> Measurement[Value]: ...
 
 
+@overload
+def measurement[Value](function: Callable[..., Awaitable[Value]], /) -> AsyncMeasurement[Value]: ...  # pyright: ignore[reportOverlappingOverload]
 @overload
 def measurement[Value](function: Callable[..., Value], /) -> Measurement[Value]: ...
 @overload
 def measurement(*, always_print: bool = False) -> _Marks: ...
 def measurement(
     function: Callable[..., Any] | None = None, /, *, always_print: bool = False
-) -> Measurement[Any] | _Marks:
-    """Marks `def name(codebase)` or `def name(codebase, target)` as a measurement. With `always_print=True` the
-    report always prints its results."""
+) -> Measurement[Any] | AsyncMeasurement[Any] | _Marks:
+    """Cache a measurement's results. Async functions produce awaitable measurements."""
 
-    def marked[Value](function: Callable[..., Value], /) -> Measurement[Value]:
+    def marked(function: Callable[..., Any], /) -> Measurement[Any] | AsyncMeasurement[Any]:
+        if inspect.iscoroutinefunction(function):
+            return AsyncMeasurement(function, always_print)
         return Measurement(function, always_print)
 
-    return marked if function is None else marked(function)
+    return cast(_Marks, marked) if function is None else marked(function)
 
 
-def score[**P](function: Callable[P, Score]) -> Measurement[Score]:
-    """Record a score for each target on which the function is called."""
+@overload
+def score(function: Callable[..., Awaitable[Score]]) -> AsyncMeasurement[Score]: ...
+@overload
+def score(function: Callable[..., Score]) -> Measurement[Score]: ...
+def score(function: Callable[..., Any]) -> Measurement[Score] | AsyncMeasurement[Score]:
+    """Record a score for each target; async score functions are awaited before recording."""
+    if inspect.iscoroutinefunction(function):
+
+        @wraps(function)
+        async def calculate_async(*args: Any, **kwargs: Any) -> Score:
+            return _score_value(function.__name__, await function(*args, **kwargs))
+
+        return AsyncMeasurement(calculate_async, is_score=True)
 
     @wraps(function)
-    def calculate(*args: P.args, **kwargs: P.kwargs) -> Score:
-        result = function(*args, **kwargs)
-        if not isinstance(result, Score):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise PolicyError(f"the score {function.__name__} must return a Score")
-        # Two named scores may share a calculation. Each can be cited independently.
-        return copy(result)
+    def calculate(*args: Any, **kwargs: Any) -> Score:
+        return _score_value(function.__name__, function(*args, **kwargs))
 
     return Measurement(calculate, is_score=True)
+
+
+def _score_value(name: str, result: object) -> Score:
+    if not isinstance(result, Score):
+        raise PolicyError(f"the score {name} must return a Score")
+    # Two named scores may share a calculation. Each can be cited independently.
+    return copy(result)
 
 
 _marked_policies: list[Policy] = []
@@ -55,18 +78,38 @@ _marked_gates: list[Gate] = []
 """Every policy and gate marked since the smog script began to load, in the order they were marked."""
 
 
-def policy(function: Callable[[Codebase], Iterable[object]]) -> Policy:
-    """Marks `def name(codebase)`, which yields `Block`s and `Warn`s, as a policy. Smog calls it."""
-    marked = Policy(function)
-    _marked_policies.append(marked)
-    return marked
+@overload
+def policy(function: Callable[[Codebase], Findings]) -> Policy: ...
+@overload
+def policy(*, name: str) -> Callable[[Callable[[Codebase], Findings]], Policy]: ...
+def policy(
+    function: Callable[[Codebase], Findings] | None = None, *, name: str | None = None
+) -> Policy | Callable[[Callable[[Codebase], Findings]], Policy]:
+    """Mark a policy, optionally giving it a name for human reports."""
+
+    def marked(function: Callable[[Codebase], Findings]) -> Policy:
+        result = Policy(function, name=name)
+        _marked_policies.append(result)
+        return result
+
+    return marked if function is None else marked(function)
 
 
-def gate(function: Callable[[Codebase, Codebase], Iterable[object]]) -> Gate:
-    """Marks `def name(base, head)`, which yields `Block`s and `Warn`s, as a gate. Smog calls it."""
-    marked = Gate(function)
-    _marked_gates.append(marked)
-    return marked
+@overload
+def gate(function: Callable[[Codebase, Codebase], Findings]) -> Gate: ...
+@overload
+def gate(*, name: str) -> Callable[[Callable[[Codebase, Codebase], Findings]], Gate]: ...
+def gate(
+    function: Callable[[Codebase, Codebase], Findings] | None = None, *, name: str | None = None
+) -> Gate | Callable[[Callable[[Codebase, Codebase], Findings]], Gate]:
+    """Mark a gate, optionally giving it a name for human reports."""
+
+    def marked(function: Callable[[Codebase, Codebase], Findings]) -> Gate:
+        result = Gate(function, name=name)
+        _marked_gates.append(result)
+        return result
+
+    return marked if function is None else marked(function)
 
 
 class ScriptError(Exception):

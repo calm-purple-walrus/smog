@@ -7,7 +7,7 @@ from enum import Enum
 from math import isfinite
 from typing import cast
 
-from smog.domain.codebase import Codebase, FailedScore, Measurement
+from smog.domain.codebase import Codebase, FailedScore, MeasurementDefinition
 from smog.domain.findings import Finding
 from smog.domain.policies import Gate, Outcome, Policy, Status
 from smog.domain.scores import Score
@@ -34,7 +34,7 @@ class Filter(Enum):
 class Result:
     """One measurement result the run computed."""
 
-    measurement: Measurement[object]
+    measurement: MeasurementDefinition[object]
     target: Target
     side: Side
     value: object
@@ -64,7 +64,7 @@ class ReportedScore:
 
 @dataclass(frozen=True)
 class ResultRow:
-    measurement: Measurement[object]
+    measurement: MeasurementDefinition[object]
     target: Target
     values: Mapping[Side, object]
     scores: Mapping[Side, ReportedScore]
@@ -109,6 +109,7 @@ class Report:
     filter: Filter = Filter.WARN
     run_errors: tuple[str, ...] = ()
     log_warnings: tuple[str, ...] = ()
+    progress_logs: tuple[str, ...] = ()
 
     @staticmethod
     def of(
@@ -168,7 +169,9 @@ class Report:
         """Pair computed base and head values for each visible measurement and target."""
         results = self.printed_results
         sides = tuple(side for side in Side if any(result.side is side for result in results))
-        rows: dict[tuple[Measurement[object], Target], tuple[dict[Side, object], dict[Side, ReportedScore]]] = {}
+        rows: dict[
+            tuple[MeasurementDefinition[object], Target], tuple[dict[Side, object], dict[Side, ReportedScore]]
+        ] = {}
         blocked = {score for outcome in self.outcomes for finding in outcome.blockers for score in finding.scores}
         revisions = {id(result.codebase): result.side.value for result in self.results if result.codebase is not None}
         for result in results:
@@ -193,8 +196,8 @@ class Report:
             finding.target for section in self.sections for entry in section.entries for finding in entry.findings
         }
         cited = {score for outcome in self.outcomes for finding in outcome.blockers for score in finding.scores}
-        selected: set[tuple[Measurement[object], Target]] = set()
-        first_values: dict[tuple[Measurement[object], Target], float] = {}
+        selected: set[tuple[MeasurementDefinition[object], Target]] = set()
+        first_values: dict[tuple[MeasurementDefinition[object], Target], float] = {}
         for result in self.results:
             if not result.measurement.is_score:
                 continue
@@ -215,7 +218,7 @@ class Report:
             if result.measurement.always_print or (result.measurement, result.target) in selected
         )
 
-    def to_json(self) -> str:
+    def to_json(self, *, indent: int | None = None) -> str:
         """The same filtered sections and measurement rows used by the terminal report."""
         measurements: list[dict[str, object]] = []
         for row in self.result_table.rows:
@@ -237,6 +240,7 @@ class Report:
                 "exit_code": self.exit_code,
                 "run_errors": self.run_errors,
                 "log_warnings": self.log_warnings,
+                "progress_logs": self.progress_logs,
                 "measurements": measurements,
                 "sections": [
                     {
@@ -246,8 +250,16 @@ class Report:
                             {
                                 "kind": entry.kind,
                                 "name": entry.rule.name,
+                                "display_name": entry.rule.display_name,
                                 "description": entry.rule.description,
-                                "findings": [{"target": str(f.target), "message": f.message} for f in entry.findings],
+                                "findings": [
+                                    {
+                                        "target": str(f.target),
+                                        "message": f.message,
+                                        **({"details": f.details} if f.details else {}),
+                                    }
+                                    for f in entry.findings
+                                ],
                                 "error": entry.error,
                             }
                             for entry in section.entries
@@ -257,6 +269,7 @@ class Report:
                 ],
             },
             allow_nan=False,
+            indent=indent,
         )
 
     def merged(self, other: "Report") -> "Report":
@@ -271,6 +284,7 @@ class Report:
             self.filter,
             self.run_errors + other.run_errors,
             tuple(dict.fromkeys((*self.log_warnings, *other.log_warnings))),
+            self.progress_logs + other.progress_logs,
         )
 
 

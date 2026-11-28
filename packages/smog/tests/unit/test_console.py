@@ -33,9 +33,9 @@ score = Measurement(support.score, always_print=True)
 text = Measurement(support.text)
 
 
-def shown(report: Report) -> str:
+def shown(report: Report, *, full: bool = False) -> str:
     stream = io.StringIO()
-    Console(stream).show(report)
+    Console(stream).show(report, full=full)
     return stream.getvalue()
 
 
@@ -78,7 +78,7 @@ def test_the_printed_results_are_shown_for_head() -> None:
     lines(head, A)
     score(head)
     text(head, A)
-    assert rows(shown(Report.of([], head))) == [
+    assert rows(shown(Report.of([], head), full=True)) == [
         ["measurement", "target", "head"],
         ["lines", "src/a.rs", "1"],
         ["score", "codebase", "0.50"],
@@ -91,7 +91,7 @@ def test_the_results_of_base_and_head_are_shown_side_by_side() -> None:
     score(base)
     score(head)
     lines(head, File("new.rs", ""))
-    assert rows(shown(Report.of([], head, base))) == [
+    assert rows(shown(Report.of([], head, base), full=True)) == [
         ["measurement", "target", "base", "head"],
         ["lines", "src/a.rs", "2", ""],
         ["score", "codebase", "0.50", "0.50"],
@@ -100,10 +100,9 @@ def test_the_results_of_base_and_head_are_shown_side_by_side() -> None:
 
 
 def test_a_value_that_is_no_number_is_shown_as_text() -> None:
-    assert rows(shown(Report((), (Result(text, A, Side.HEAD, {"x"}),), filter=Filter.ALL))) == [
-        ["measurement", "target", "head"],
-        ["text", "src/a.rs", "{'x'}"],
-    ]
+    output = shown(Report((), (Result(text, A, Side.HEAD, {"x"}),), filter=Filter.ALL), full=True)
+    assert rows(output) == []
+    assert "text: src/a.rs\nhead\n{'x'}" in output
 
 
 @pytest.mark.parametrize("width", [60, 80, 120])
@@ -116,7 +115,7 @@ def test_measurement_table_wraps_paths_without_losing_text(monkeypatch: pytest.M
         lines(code, order)
         lines(code, refund)
     message = "the file is far too long and " * 6 + "must be split"
-    output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base))
+    output = shown(Report.of([Outcome(POLICY, (Block(refund, message),))], head, base), full=True)
     table = output[output.index("┏") : output.index("┘") + 1]
     assert max(map(len, table.splitlines())) <= width
     cells = rows(table)[1:]
@@ -131,7 +130,7 @@ def test_a_name_that_is_not_utf8_is_printed_with_a_question_mark() -> None:
     head = codebase()
     lines(head, file)
     stream = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict")
-    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, f"renamed from {file}"),))], head))
+    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, f"renamed from {file}"),))], head), full=True)
     stream.flush()
     output = stream.buffer.getvalue().decode()
     assert "caf?.txt" in rows(output)[1]
@@ -144,7 +143,7 @@ def test_a_character_the_stream_lacks_is_printed_with_a_question_mark(encoding: 
     head = codebase()
     lines(head, file)
     stream = io.TextIOWrapper(io.BytesIO(), encoding=encoding, errors="strict")
-    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, "too long \u2192 split"),))], head))
+    Console(stream).show(Report.of([Outcome(POLICY, (Warn(file, "too long \u2192 split"),))], head), full=True)
     stream.flush()
     output = stream.buffer.getvalue().decode(encoding)
     assert "src/????.rs" in output
@@ -164,7 +163,7 @@ def test_a_name_of_the_smog_script_with_a_character_the_stream_lacks_is_printed(
     head = codebase()
     Measurement(größe, always_print=True)(head, A)
     stream = io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict")
-    Console(stream).show(Report.of([Outcome(Policy(prüft), (Warn(A, "long"),))], head))
+    Console(stream).show(Report.of([Outcome(Policy(prüft), (Warn(A, "long"),))], head), full=True)
     stream.flush()
     output = stream.buffer.getvalue().decode("ascii")
     assert "gr??e" in output and "policy pr?ft" in output
@@ -286,3 +285,111 @@ def test_a_base_only_score_has_no_current_repair_suggestions() -> None:
     output = shown(Report.of([], codebase(), base))
     assert "size (base 0.37)" in output
     assert "Potential gain" not in output
+
+
+def test_grouped_warnings_keep_member_grid_and_full_adds_details() -> None:
+    class GroupedWarning(Warn):
+        def group_summary(self, count: int) -> str:
+            return f"{count} grouped warnings"
+
+        def grouped_members(self) -> tuple[tuple[str, str, str], ...]:
+            return (("Group details", "Members", self.message),)
+
+    report = Report.of(
+        [
+            Outcome(
+                POLICY,
+                (
+                    GroupedWarning(A, "first problem", details="Important repair evidence"),
+                    GroupedWarning(A, "second problem"),
+                ),
+            )
+        ],
+        codebase(),
+    )
+    output = shown(report)
+    assert [line.rstrip() for line in output.splitlines() if line.strip()] == [
+        "Smog passed · 2 warnings",
+        "⚠️ Warnings · 2 grouped warnings",
+        "    Group details",
+        "        Members  first problem",
+        "        Members  second problem",
+    ]
+    assert "Important repair evidence" not in output
+    full = shown(report, full=True)
+    assert "Group details" in full and "first problem" in full and "second problem" in full
+    assert "src/a.rs: Important repair evidence" in full
+
+
+def test_grouped_and_agent_warnings_keep_separate_headings() -> None:
+    class GroupedWarning(Warn):
+        def group_summary(self, count: int) -> str:
+            return f"{count} domain types expose internal state"
+
+        def grouped_members(self) -> tuple[tuple[str, str, str], ...]:
+            return (("Setters paired with getters", "World", "set_state"),)
+
+    review = Policy(files_are_short, name="Tests define behavior")
+    output = shown(
+        Report.of(
+            [
+                Outcome(POLICY, (GroupedWarning(A, "internal state"),)),
+                Outcome(review, (Warn(A, "Assert the public result"), Warn(A, "Cover the failure path"))),
+            ],
+            codebase(),
+        )
+    )
+    assert [line.rstrip() for line in output.splitlines() if line.strip()] == [
+        "Smog passed · 3 warnings",
+        "⚠️ Warnings (3)",
+        "    1 domain types expose internal state",
+        "        Setters paired with getters",
+        "            World  set_state",
+        "    Tests define behavior",
+        "        src/a.rs: Assert the public result",
+        "        src/a.rs: Cover the failure path",
+    ]
+
+
+@pytest.mark.parametrize("width", [24, 40, 80, 120, 200])
+def test_compact_rows_fit_terminal_cells_and_full_keeps_all_text(monkeypatch: pytest.MonkeyPatch, width: int) -> None:
+    from rich.cells import cell_len
+
+    class GroupedWarning(Warn):
+        def group_summary(self, count: int) -> str:
+            return "Review findings"
+
+        def grouped_members(self) -> tuple[tuple[str, str, str], ...]:
+            return (("Overspecified tests", "模块::tests", self.message),)
+
+    monkeypatch.setenv("COLUMNS", str(width))
+    long = "first " + "界e\u0301" * 120 + "\nsecond line\ttail"
+    report = Report.of(
+        [
+            Outcome(POLICY, (GroupedWarning(A, long), GroupedWarning(A, "another problem"))),
+            Outcome(GATE, (Warn(A, long),)),
+        ],
+        codebase(),
+    )
+    compact = shown(report)
+    assert all(cell_len(line) <= min(120, width) for line in compact.splitlines())
+    assert "..." in compact and "…" not in compact
+    assert "second line" not in compact
+    assert sum("first " in line for line in compact.splitlines()) <= 2
+    monkeypatch.setenv("COLUMNS", "1000")
+    full = shown(report, full=True)
+    assert "界e\u0301" * 120 in full and "second line" in full and "another problem" in full
+
+
+def test_grouped_members_merge_only_within_one_finding() -> None:
+    class GroupedWarning(Warn):
+        def group_summary(self, count: int) -> str:
+            return "Grouped warnings"
+
+        def grouped_members(self) -> tuple[tuple[str, str, str], ...]:
+            return (("Group", "Same module", self.message), ("Group", "Same module", "extra member"))
+
+    report = Report.of([Outcome(POLICY, (GroupedWarning(A, "first"), GroupedWarning(A, "second")))], codebase())
+    for full in (False, True):
+        lines = [line.strip() for line in shown(report, full=full).splitlines() if "Same module" in line]
+        assert lines == ["Same module  first, extra member", "Same module  second, extra member"]

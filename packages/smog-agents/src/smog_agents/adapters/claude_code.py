@@ -1,6 +1,8 @@
 import asyncio
 import json
 import time
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePath, PurePosixPath
@@ -9,6 +11,7 @@ from typing import Any, get_args
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    ClaudeSDKClient,
     ClaudeSDKError,
     CLINotFoundError,
     ContentBlock,
@@ -24,7 +27,6 @@ from claude_agent_sdk import (
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
-    query,
 )
 from claude_agent_sdk import Message as SdkMessage
 from pydantic import BaseModel, Field, ValidationError
@@ -46,7 +48,14 @@ from smog_agents.domain.transcripts import (
     relative_to_codebase,
 )
 from smog_agents.domain.usage import KnownUsage, ToolSettings, Usage, UsageLimit
-from smog_agents.ports.agent_session import AgentSession, NoAnswer, NotInstalled, NotLoggedIn, UsageLimitReached
+from smog_agents.ports.agent_session import (
+    AgentSession,
+    NoAnswer,
+    NotInstalled,
+    NotLoggedIn,
+    ReserveUsed,
+    UsageLimitReached,
+)
 
 _TOOLS = ("Read", "Grep", "Glob")
 
@@ -83,21 +92,46 @@ class ClaudeCode(AgentSession):
         self._usage = KnownUsage()
         self._last_start: float | None = None
         """When the last session started, in seconds of `time.monotonic`. None before the first."""
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._active = 0
+        self._start_lock = asyncio.Lock()
+        self._capacity: asyncio.Semaphore | None = None
 
-    def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
+    async def ask(self, folder: PurePath, question: Question, schema: Schema, agent: Agent) -> Answer[Json]:
         """Raises UnknownEffort, before Claude Code runs, for an effort that Claude Code does not take."""
         options = self._options(folder, schema, agent)
         given = Path(folder).absolute()
         session = _Session(_Steps(PurePosixPath(given.resolve()), PurePosixPath(given)))
 
-        self._wait_to_start()
-        asyncio.run(self._run(question.text, options, session, agent))
+        async with self._slot():
+            # The SDK opens task-affine AnyIO scopes. Keep the whole session in one
+            # task. Forward cancellation only before cleanup starts; disconnect
+            # must also finish when cancellation first arrives during normal exit.
+            task = asyncio.create_task(self._run(question.text, options, session, agent))
+            settled = asyncio.gather(task, return_exceptions=True)
+            try:
+                await asyncio.shield(settled)
+            except asyncio.CancelledError:
+                if not session.closing:
+                    task.cancel()
+                # Cancellation wins over session errors discovered during cleanup;
+                # an unavailable-tool error must not start fallback work here.
+                while not settled.done():
+                    try:
+                        await asyncio.shield(settled)
+                    except asyncio.CancelledError:
+                        pass
+                raise
+            task.result()
 
         if session.answer is None:
             raise NoAnswer(agent, session.said)
         return Answer(session.answer, agent, session.steps.transcript())
 
-    def usage(self) -> Usage | None:
+    async def usage(self) -> Usage | None:
+        return self._known_usage()
+
+    def _known_usage(self) -> Usage | None:
         now = datetime.now(UTC)
         limit = self._usage.limit_at(now)
 
@@ -106,11 +140,36 @@ class ClaudeCode(AgentSession):
 
         return self._usage.tightest(now)
 
-    def _wait_to_start(self) -> None:
-        """Waits until the settings let the next session start, and notes when it starts."""
-        now = time.monotonic()
-        time.sleep(self._settings.start_at(self._last_start, now) - now)
-        self._last_start = time.monotonic()
+    @asynccontextmanager
+    async def _slot(self) -> AsyncGenerator[None]:
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop:
+            if self._active:
+                raise RuntimeError("an adapter cannot be used concurrently from different event loops")
+            self._loop = loop
+            self._start_lock = asyncio.Lock()
+            limit = self._settings.max_concurrency
+            self._capacity = None if limit is None else asyncio.Semaphore(limit)
+        self._active += 1
+        try:
+            if self._capacity is None:
+                yield
+            else:
+                async with self._capacity:
+                    yield
+        finally:
+            self._active -= 1
+
+    async def _wait_to_start(self) -> None:
+        while True:
+            now = time.monotonic()
+            delay = self._settings.start_at(self._last_start, now) - now
+            if delay <= 0:
+                break
+            await asyncio.sleep(delay)
+        usage = self._known_usage()
+        if usage is not None and usage.used >= self._settings.reserve:
+            raise ReserveUsed(Tool.CLAUDE_CODE, usage, self._settings.reserve)
 
     def _options(self, folder: PurePath, schema: Schema, agent: Agent) -> ClaudeAgentOptions:
         effort = _EFFORTS.get(agent.effort.name)
@@ -132,9 +191,25 @@ class ClaudeCode(AgentSession):
 
     async def _run(self, prompt: str, options: ClaudeAgentOptions, session: "_Session", agent: Agent) -> None:
         """Runs one session and notes what its messages say."""
+        client = _Client(options, session)
         try:
-            async for message in query(prompt=prompt, options=options):
-                self._note(message, session)
+            try:
+                async with self._start_lock:
+                    await self._wait_to_start()
+                    await client.connect()
+                    await client.query(prompt)
+                    # Record after the SDK has sent the prompt, so slow startup
+                    # cannot shorten the interval between actual question starts.
+                    self._last_start = time.monotonic()
+                async for message in client.receive_response():
+                    self._note(message, session)
+                    if isinstance(message, ResultMessage) and message.is_error:
+                        raise ResultError(
+                            message.result or "; ".join(message.errors or []),
+                            data={"subtype": message.subtype, "result": message.result},
+                        )
+            finally:
+                await client.disconnect()
         except (ClaudeSDKError, ValidationError) as error:
             raise _error(error, session, agent) from error
 
@@ -251,6 +326,19 @@ class _Session:
     """The text of the result."""
     logged_out: bool = False
     limit: UsageLimit | None = None
+    closing: bool = False
+
+
+class _Client(ClaudeSDKClient):
+    def __init__(self, options: ClaudeAgentOptions, session: _Session):
+        super().__init__(options=options)
+        self._session = session
+
+    async def disconnect(self) -> None:
+        # connect() can also initiate cleanup internally after a startup failure.
+        # Mark both paths before the first await, without leaving the owning task.
+        self._session.closing = True
+        await super().disconnect()
 
 
 class _ReadInput(BaseModel):
