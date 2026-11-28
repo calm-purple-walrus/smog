@@ -215,6 +215,11 @@ measurements directly, use `async with Evaluation():` (imported from `smog`) to
 share pending work across calls. An isolated async measurement call creates its
 own scope if none exists.
 
+## Use external analysis tools
+
+For an example using external analysis tools with the core, see
+[UB mode with Smog](../../examples/ub_mode/README.md).
+
 ## Add a plugin
 
 Plugins supply data to the same measurements, policies, and gates:

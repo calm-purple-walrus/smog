@@ -80,3 +80,10 @@ noise. They don't care. It should not take you make than a couple of agent
 minutes to implement some scaffold policies. What's missing is the
 infrastructure that defines and enforces these policies. That's where Smog
 comes in.
+
+## License
+
+Smog's code, documentation, and examples are available under either the
+[MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your
+option. Third-party projects referenced in the documentation retain their
+own licenses.
