@@ -1,12 +1,14 @@
 [project]
 name = "smog-rs"
 version = "0.1.0"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 description = "Models of Rust code for the authors of Smog policies."
 requires-python = ">=3.14"
 dependencies = ["rust-analyzer", "smog", "tree-sitter>=0.25", "tree-sitter-toml>=0.7"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

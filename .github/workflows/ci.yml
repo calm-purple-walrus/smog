@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SMOG_AGENTS_LIVE: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  title:
+    name: Conventional PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 scripts/release.py check-title "$PR_TITLE"
+
+  checks:
+    name: Tests and packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.17"
+          python-version: "3.14"
+          enable-cache: true
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rust-src
+          rustup default 1.100.0
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Install actionlint
+        run: |
+          mkdir -p "$RUNNER_TEMP/actionlint-bin"
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.11/scripts/download-actionlint.bash \
+            -o "$RUNNER_TEMP/download-actionlint.bash"
+          bash "$RUNNER_TEMP/download-actionlint.bash" 1.7.11 "$RUNNER_TEMP/actionlint-bin"
+          echo "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Lint and type-check
+        run: |
+          actionlint
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+          uv run --no-sync pyright --pythonpath .venv/bin/python
+      - name: Test release rules
+        run: python3 -m unittest discover -s scripts/tests -v
+      - name: Test packages
+        run: |
+          uv run --no-sync pytest packages/smog
+          uv run --no-sync pytest packages/smog-agents
+          uv run --no-sync pytest packages/smog-rs
+      - name: Build packages
+        run: uv build --all-packages --no-sources
+      - name: Check distribution licenses
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          wheels = sorted(Path("dist").glob("*.whl"))
+          sources = sorted(Path("dist").glob("*.tar.gz"))
+          assert len(wheels) == len(sources) == 3
+          for wheel in wheels:
+              with zipfile.ZipFile(wheel) as archive:
+                  metadata = archive.read(next(name for name in archive.namelist() if name.endswith("/METADATA")))
+                  assert b"License-Expression: MIT OR Apache-2.0" in metadata
+                  for license_name in ("LICENSE-MIT", "LICENSE-APACHE"):
+                      name = next(name for name in archive.namelist() if name.endswith("/licenses/" + license_name))
+                      assert archive.read(name) == Path(license_name).read_bytes()
+          for source in sources:
+              with tarfile.open(source) as archive:
+                  for license_name in ("LICENSE-MIT", "LICENSE-APACHE"):
+                      member = next(member for member in archive.getmembers() if member.name.endswith("/" + license_name))
+                      assert archive.extractfile(member).read() == Path(license_name).read_bytes()
+          PY
+      - name: Check installation from Git
+        run: |
+          install_env="$RUNNER_TEMP/smog-install"
+          revision="$(git rev-parse HEAD)"
+          source_url="git+file://$GITHUB_WORKSPACE@$revision"
+          binding_url="$(python3 -c 'import tomllib; s = tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["sources"]["rust-analyzer"]; print("git+" + s["git"] + "@" + s["rev"])')"
+          uv venv --python 3.14 "$install_env"
+          uv pip install --python "$install_env/bin/python" \
+            "smog @ $source_url#subdirectory=packages/smog"
+          "$install_env/bin/smog" --help
+          uv pip install --python "$install_env/bin/python" \
+            "smog @ $source_url#subdirectory=packages/smog" \
+            "smog-agents @ $source_url#subdirectory=packages/smog-agents" \
+            "smog-rs @ $source_url#subdirectory=packages/smog-rs" \
+            "rust-analyzer @ $binding_url"
+          "$install_env/bin/python" -c 'import smog, smog_agents, smog_rs, rust_analyzer'
+          uv pip check --python "$install_env/bin/python"

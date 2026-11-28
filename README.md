@@ -18,6 +18,9 @@ plugins add support for languages and other ways to assess code.
 - [smog-agents](packages/smog-agents/README.md): ask Claude Code or Codex
   questions about code and use their structured answers in policies.
 
+See [installation](docs/installation.md) for Git-pinned dependencies and
+[releases](docs/releases.md) for versioning and GitHub setup.
+
 ## Thesis: Metric-Driven Agentic Coding
 
 ### TL;DR
@@ -80,3 +83,10 @@ noise. They don't care. It should not take you make than a couple of agent
 minutes to implement some scaffold policies. What's missing is the
 infrastructure that defines and enforces these policies. That's where Smog
 comes in.
+
+## License
+
+Smog's code, documentation, and examples are available under either the
+[MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your
+option. Third-party projects referenced in the documentation retain their
+own licenses.
