@@ -15,6 +15,8 @@ plugins add support for languages and other ways to assess code.
   how they work together.
 - [smog-rs](packages/smog-rs/README.md): inspect Rust code and write policies
   about functions, types, crates, and tests.
+- [smog-py](packages/smog-py/README.md) lets you inspect Python code and write
+  policies about functions, classes, imports, and tests.
 - [smog-agents](packages/smog-agents/README.md): ask Claude Code or Codex
   questions about code and use their structured answers in policies.
 

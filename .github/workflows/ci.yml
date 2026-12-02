@@ -74,6 +74,7 @@ jobs:
         run: |
           uv run --no-sync pytest packages/smog
           uv run --no-sync pytest packages/smog-agents
+          uv run --no-sync pytest packages/smog-py
           uv run --no-sync pytest packages/smog-rs
       - name: Build packages
         run: uv build --all-packages --no-sources
@@ -86,7 +87,7 @@ jobs:
 
           wheels = sorted(Path("dist").glob("*.whl"))
           sources = sorted(Path("dist").glob("*.tar.gz"))
-          assert len(wheels) == len(sources) == 3
+          assert len(wheels) == len(sources) == 4
           for wheel in wheels:
               with zipfile.ZipFile(wheel) as archive:
                   metadata = archive.read(next(name for name in archive.namelist() if name.endswith("/METADATA")))
@@ -113,7 +114,8 @@ jobs:
           uv pip install --python "$install_env/bin/python" \
             "smog @ $source_url#subdirectory=packages/smog" \
             "smog-agents @ $source_url#subdirectory=packages/smog-agents" \
+            "smog-py @ $source_url#subdirectory=packages/smog-py" \
             "smog-rs @ $source_url#subdirectory=packages/smog-rs" \
             "rust-analyzer @ $binding_url"
-          "$install_env/bin/python" -c 'import smog, smog_agents, smog_rs, rust_analyzer'
+          "$install_env/bin/python" -c 'import smog, smog_agents, smog_py, smog_rs, rust_analyzer'
           uv pip check --python "$install_env/bin/python"

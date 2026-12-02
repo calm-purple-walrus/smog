@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 members = [
     "smog",
     "smog-agents",
+    "smog-py",
     "smog-rs",
 ]
 
@@ -16,6 +17,7 @@ dev = [
     { name = "ruff", specifier = ">=0.12" },
     { name = "smog", editable = "packages/smog" },
     { name = "smog-agents", editable = "packages/smog-agents" },
+    { name = "smog-py", editable = "packages/smog-py" },
     { name = "smog-rs", editable = "packages/smog-rs" },
 ]
 
@@ -751,6 +753,17 @@ requires-dist = [
     { name = "pydantic-core" },
     { name = "smog", editable = "packages/smog" },
 ]
+
+[[package]]
+name = "smog-py"
+version = "0.1.0"
+source = { editable = "packages/smog-py" }
+dependencies = [
+    { name = "smog" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "smog", editable = "packages/smog" }]
 
 [[package]]
 name = "smog-rs"
