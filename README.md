@@ -17,6 +17,8 @@ plugins add support for languages and other ways to assess code.
   about functions, types, crates, and tests.
 - [smog-py](packages/smog-py/README.md) lets you inspect Python code and write
   policies about functions, classes, imports, and tests.
+- [smog-lean](packages/smog-lean/README.md) reads Lake projects for policies
+  about declarations, tactics, and proof dependencies.
 - [smog-agents](packages/smog-agents/README.md): ask Claude Code or Codex
   questions about code and use their structured answers in policies.
 

@@ -49,6 +49,13 @@ jobs:
         run: |
           rustup toolchain install 1.100.0 --profile minimal --component rust-src
           rustup default 1.100.0
+      - name: Install Lean fixture toolchain
+        working-directory: packages/smog-lean/tests/fixtures/workshop
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes elan
+          elan run --install "$(cat lean-toolchain)" lean --version
+          lake --version
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants@27.1.0
@@ -74,10 +81,34 @@ jobs:
         run: |
           uv run --no-sync pytest packages/smog
           uv run --no-sync pytest packages/smog-agents
+          uv run --no-sync pytest packages/smog-lean
           uv run --no-sync pytest packages/smog-py
           uv run --no-sync pytest packages/smog-rs
       - name: Build packages
         run: uv build --all-packages --no-sources
+      - name: Read a Lake project with the installed smog-lean wheel
+        run: |
+          wheel_env="$RUNNER_TEMP/smog-lean-wheel"
+          uv venv --python 3.14 "$wheel_env"
+          uv pip install --python "$wheel_env/bin/python" dist/smog-*.whl dist/smog_lean-*.whl
+          "$wheel_env/bin/python" -I - <<'PY'
+          import shutil
+          from importlib.resources import files
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          from smog import Codebase
+          from smog_lean import lean
+
+          assert files("smog_lean").joinpath("py.typed").is_file()
+          with TemporaryDirectory() as temp:
+              project = Path(temp, "workshop")
+              shutil.copytree("packages/smog-lean/tests/fixtures/workshop", project, ignore=shutil.ignore_patterns(".lake"))
+              model = lean(Codebase(project), bodies=True)
+              assert {module.name for module in model.modules} == {"Demo", "Demo.Model", "Main"}
+              proof = next(theorem for theorem in model.theorems if theorem.name == "implicitProof")
+              assert proof.elaborated_body and "Probe.unwrap" in proof.elaborated_body.used_constants()
+          PY
       - name: Check distribution licenses
         run: |
           python3 - <<'PY'
@@ -87,7 +118,7 @@ jobs:
 
           wheels = sorted(Path("dist").glob("*.whl"))
           sources = sorted(Path("dist").glob("*.tar.gz"))
-          assert len(wheels) == len(sources) == 4
+          assert len(wheels) == len(sources) == 5
           for wheel in wheels:
               with zipfile.ZipFile(wheel) as archive:
                   metadata = archive.read(next(name for name in archive.namelist() if name.endswith("/METADATA")))
@@ -114,8 +145,9 @@ jobs:
           uv pip install --python "$install_env/bin/python" \
             "smog @ $source_url#subdirectory=packages/smog" \
             "smog-agents @ $source_url#subdirectory=packages/smog-agents" \
+            "smog-lean @ $source_url#subdirectory=packages/smog-lean" \
             "smog-py @ $source_url#subdirectory=packages/smog-py" \
             "smog-rs @ $source_url#subdirectory=packages/smog-rs" \
             "rust-analyzer @ $binding_url"
-          "$install_env/bin/python" -c 'import smog, smog_agents, smog_py, smog_rs, rust_analyzer'
+          "$install_env/bin/python" -c 'import smog, smog_agents, smog_lean, smog_py, smog_rs, rust_analyzer'
           uv pip check --python "$install_env/bin/python"

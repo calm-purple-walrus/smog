@@ -11,7 +11,7 @@ replace the placeholder before running the commands.
 ## Core
 
 The core requires Python 3.13 or later. This example creates a Python 3.14
-environment so you can add either plugin later:
+environment so you can add plugins later:
 
 ```sh
 SMOG_REV='<release-tag-or-full-commit-hash>'
@@ -38,6 +38,21 @@ uv pip install --python .venv/bin/python \
 Follow the [agent plugin instructions](../packages/smog-agents/README.md)
 to log in to Claude Code or Codex before running policies that ask an agent.
 
+## Add the Lean plugin
+
+Choose a Smog revision that includes `smog-lean`. Install the core and plugin
+from that revision, and make the target project's Lean toolchain and Lake
+available on your path.
+
+```sh
+uv pip install --python .venv/bin/python \
+  "smog @ $SMOG_URL#subdirectory=packages/smog" \
+  "smog-lean @ $SMOG_URL#subdirectory=packages/smog-lean"
+```
+
+Run the [Lean policy examples](../packages/smog-lean/README.md) on a trusted
+Lake project.
+
 ## Add the Rust plugin
 
 The Rust plugin requires Python 3.14 and compiles its Rust-analyzer bindings
@@ -59,13 +74,13 @@ upgrading Smog, use the bindings pin documented at the chosen Smog revision.
 The core and bindings URLs must be explicit: installing a plugin alone does
 not tell the installer where to find these unpublished packages.
 
-To use both plugins, run both plugin installation commands with the same
+To use multiple plugins, run their installation commands with the same
 `SMOG_URL`. See the [Rust examples](../packages/smog-rs/README.md).
 
 ## Reproduce an installation
 
 Pin a full commit hash when you need an exact source revision. The GitHub
-release tag selects the same code for all three packages; Python package
+release tag selects the same code for all Smog packages. Python package
 metadata currently remains at `0.1.0` and does not identify the Git revision.
 Other dependencies can still change unless you lock them too.
 
