@@ -49,8 +49,9 @@ for version in 4.35.0 4.36.0 4.37.0-rc1; do
 done
 ```
 
-All 29 package tests passed on each of the three versions, including all 15
-integration tests. Lean 4.35 includes whitespace before the closing `-/` in a declaration's
+All 30 package tests passed on each of the three versions, including a proof
+with 1,200 nested applications and a shared subterm. Lean 4.35 includes
+whitespace before the closing `-/` in a declaration's
 documentation string. The adapter trims trailing spaces and newlines to match
 Lean 4.36. The raw comment and its source span retain the written text.
 
@@ -83,7 +84,8 @@ covered all 28 modules, 4,218 physical source lines and 379 declarations.
 | Default | 121.908 s | 27 µs | 0 | 2,494,804 |
 | `bodies=True` | 124.132 s | 28 µs | 275 | 2,498,904 |
 
-The timings precede the documentation whitespace fix. These are single
+The timings precede the documentation whitespace fix and the switch to
+indexed expression tables. These are single
 observations, with the default run first and Lake build
 artifacts available to both. GNU time reports the largest process RSS seen
 for the run, including children. The reader invokes Lake once for the module

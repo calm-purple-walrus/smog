@@ -1,5 +1,10 @@
 # The workspace: Smog's core and its plugins, each a package under packages/ with its own tests.
-# Run each package's tests on their own, such as `uv run pytest packages/smog`: every package has a `tests` package.
+# The core, Rust and agent suites each have their own tests package and run separately.
+
+# When collecting the two language plugins together, their test modules have overlapping filenames.
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+pythonpath = ["packages/smog-py/examples"]
 
 [tool.uv.workspace]
 members = ["packages/*"]

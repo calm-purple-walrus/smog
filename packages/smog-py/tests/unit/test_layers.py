@@ -53,6 +53,8 @@ def imports(file: Path, *, runtime_only: bool = False) -> set[str]:
 
 
 USED = {name: imports(file) for name, file in MODULES.items()}
+# Syntax views and parsed bodies refer to their source File in annotations.
+# Check those imports for layer direction above, and check executable imports for cycles.
 GRAPH = {name: imports(file, runtime_only=True) & MODULES.keys() for name, file in MODULES.items()}
 
 

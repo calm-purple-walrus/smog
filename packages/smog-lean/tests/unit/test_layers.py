@@ -24,19 +24,10 @@ def module(file: Path) -> str:
 MODULES = {module(file): file for file in ROOT.rglob("*.py")}
 
 
-def imports(file: Path, *, runtime_only: bool = False) -> set[str]:
-    """Include imports inside functions and, for the layer check, type-checking blocks."""
+def imports(file: Path) -> set[str]:
+    """Include imports inside functions and type-checking blocks."""
     named: set[str] = set()
-    pending: list[ast.AST] = [ast.parse(file.read_text(encoding="utf-8"))]
-    while pending:
-        node = pending.pop()
-        if (
-            runtime_only
-            and isinstance(node, ast.If)
-            and ast.unparse(node.test) in ("TYPE_CHECKING", "typing.TYPE_CHECKING")
-        ):
-            pending.extend(node.orelse)
-            continue
+    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
             assert not node.level, f"{file} has a relative import"
             named.add(node.module or "")
@@ -48,12 +39,11 @@ def imports(file: Path, *, runtime_only: bool = False) -> set[str]:
                     named.add(candidate)
         elif isinstance(node, ast.Import):
             named.update(alias.name for alias in node.names)
-        pending.extend(ast.iter_child_nodes(node))
     return named
 
 
 USED = {name: imports(file) for name, file in MODULES.items()}
-GRAPH = {name: imports(file, runtime_only=True) & MODULES.keys() for name, file in MODULES.items()}
+GRAPH = {name: used & MODULES.keys() for name, used in USED.items()}
 
 
 def layer(name: str) -> str:
@@ -72,7 +62,7 @@ def test_each_layer_imports_only_the_layers_it_may_of_this_package_and_of_the_co
     assert "smog_lean.domain.lean" in MODULES and wrong == []
 
 
-def test_no_module_imports_itself_through_others_at_runtime() -> None:
+def test_no_module_imports_itself_through_others() -> None:
     def reaches(start: str, name: str, seen: set[str]) -> bool:
         for used in GRAPH[name]:
             if used == start:

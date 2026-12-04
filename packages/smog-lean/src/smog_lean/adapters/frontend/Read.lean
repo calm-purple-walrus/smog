@@ -4,7 +4,7 @@ import Lean.Util.PtrSet
 
 open Lean Elab
 
-deriving instance ToJson for LevelMVarId, Level, BinderInfo, Literal
+deriving instance ToJson for BinderInfo, Literal
 private def metadataValue : DataValue → Json
   | .ofString s => Json.mkObj [("string", toJson s)]
   | .ofName n => Json.mkObj [("name", toJson n)]
@@ -13,7 +13,46 @@ private def metadataValue : DataValue → Json
   | .ofBool b => Json.mkObj [("bool", toJson b)]
   | .ofSyntax s => Json.mkObj [("syntax", toJson (reprStr s))]
 instance : ToJson MData := ⟨fun m => toJson (m.entries.map fun (k, v) => (k, metadataValue v))⟩
-deriving instance ToJson for MVarId, Expr
+
+/-- Each row contains a constructor tag, its scalar fields, and indices of its children.
+The last row is the root. Use an explicit postorder stack and retain Lean's pointer sharing. -/
+private unsafe def nodeTable {α : Type} (root : α) (describe : α → Array Json × List α) : Json := Id.run do
+  let mut ids : PtrMap α Nat := mkPtrMap
+  let mut rows : Array Json := #[]
+  let mut pending := [(root, false)]
+  while let (node, ready) :: rest := pending do
+    pending := rest
+    if ids.contains node then continue
+    let (fields, children) := describe node
+    if !ready && !children.isEmpty then
+      pending := children.foldr (fun child tail => (child, false) :: tail) ((node, true) :: pending)
+    else
+      let row := children.foldl (fun row child => row.push (toJson (ids.find? child).get!)) fields
+      ids := ids.insert node rows.size
+      rows := rows.push (.arr row)
+  return .arr rows
+
+private unsafe def levelTable (root : Level) : Json := nodeTable root fun
+  | .zero => (#["zero"], [])
+  | .succ u => (#["succ"], [u])
+  | .max u v => (#["max"], [u, v])
+  | .imax u v => (#["imax"], [u, v])
+  | .param n => (#["param", toJson n], [])
+  | .mvar m => (#["mvar", toJson m.name], [])
+
+private unsafe def expressionTable (root : Expr) : Json := nodeTable root fun
+  | .bvar i => (#["bvar", toJson i], [])
+  | .fvar f => (#["fvar", toJson f.name], [])
+  | .mvar m => (#["mvar", toJson m.name], [])
+  | .sort u => (#["sort", levelTable u], [])
+  | .const n us => (#["const", toJson n, toJson (us.map levelTable)], [])
+  | .app f a => (#["app"], [f, a])
+  | .lam n t b bi => (#["lam", toJson n, toJson bi], [t, b])
+  | .forallE n t b bi => (#["forallE", toJson n, toJson bi], [t, b])
+  | .letE n t v b nondep => (#["letE", toJson n, toJson nondep], [t, v, b])
+  | .lit l => (#["lit", toJson l], [])
+  | .mdata d b => (#["mdata", toJson d], [b])
+  | .proj n i s => (#["proj", toJson n, toJson i], [s])
 
 private def rangeJson (fm : FileMap) (r : Syntax.Range) : Json :=
   let place := fun p => let pos := fm.toPosition p; #[pos.line, pos.column + 1]
@@ -135,18 +174,19 @@ private structure Reader where
   env : Environment
   fm : FileMap
   bodies : Bool
+  encodeExpr : Expr → Json
   syntaxId : Syntax → IO (Option Nat)
   /-- Several constants can have the same written name location. -/
   atName : Std.HashMap Nat (Array ConstantInfo)
 
-private def reader (env : Environment) (fm : FileMap) (bodies : Bool)
+private def reader (env : Environment) (fm : FileMap) (bodies : Bool) (encodeExpr : Expr → Json)
     (syntaxId : Syntax → IO (Option Nat)) : Reader := Id.run do
   let mut atName := {}
   for (n, c) in env.constants.map₂ do
     if let some ranges := declRangeExt.find? env n then
       let pos := (fm.ofPosition ranges.selectionRange.pos).byteIdx
       atName := atName.alter pos fun cs => some ((cs.getD #[]).push c)
-  return {env, fm, bodies, syntaxId, atName}
+  return {env, fm, bodies, encodeExpr, syntaxId, atName}
 
 private def Reader.record (r : Reader) (c : ConstantInfo) (kind : String)
     (source name mods sig body : Syntax) (members : Array Json := #[]) : IO Json := do
@@ -174,7 +214,7 @@ private def Reader.record (r : Reader) (c : ConstantInfo) (kind : String)
     ("attributes", toJson attributes), ("visibility", toJson (vis.getD "default")),
     ("protected", toJson (!(nodes mods (·.isOfKind ``Parser.Command.protected)).isEmpty)),
     ("doc", toJson (doc.getD "")), ("members", toJson members),
-    ("type", toJson c.type), ("body", if r.bodies then toJson (c.value? true) else Json.null)])
+    ("type", r.encodeExpr c.type), ("body", if r.bodies then toJson ((c.value? true).map r.encodeExpr) else Json.null)])
 
 private def Reader.candidates (r : Reader) (s : Syntax) : Array ConstantInfo :=
   (s.getPos?.bind fun p => r.atName[p.byteIdx]?).getD #[]
@@ -333,12 +373,12 @@ unsafe def main (args : List String) : IO Unit := do
   let commands := state.commands.filter fun cmd => !cmd.isOfKind ``Parser.Command.eoi
   let (headerId, table) := indexSyntax ctx.fileMap header.raw |>.run (#[], mkPtrMap)
   let (commandIds, (syntaxNodes, ids)) := (commands.mapM (indexSyntax ctx.fileMap)).run table
-  let r := reader state.commandState.env ctx.fileMap (bodies == "true") fun s => do
+  let r := reader state.commandState.env ctx.fileMap (bodies == "true") expressionTable fun s => do
     if s.isMissing then return none
     let some i := ids.find? s | throw (IO.userError s!"missing parser node for {s.getKind}")
     return some i
   let (_, written) ← (commands.forM (r.collectCommands ·)).run {}
-  IO.FS.writeFile output (Json.mkObj [("schema", toJson 7), ("module", toJson setup.name),
+  IO.FS.writeFile output (Json.mkObj [("schema", toJson 8), ("module", toJson setup.name),
     ("lintSettings", toJson (writtenLintSettings ctx (← getOptionDecls) state.initialSnap)),
     ("imports", toJson (← writtenImports ctx.fileMap header)),
     ("references", toJson (writtenReferences ctx.fileMap state.commandState.infoState.trees.toArray)),

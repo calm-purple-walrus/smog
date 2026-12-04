@@ -181,7 +181,7 @@ class Reading:
 
     def read(self, value: object) -> tuple[lean.Module, lean.File]:
         record = obj(value)
-        if natural(record["schema"]) != 7 or record["module"] != self.module:
+        if natural(record["schema"]) != 8 or record["module"] != self.module:
             raise ValueError(f"unexpected frontend schema or module for {self.module}")
         self._nodes.clear()
         for node in array(record["syntax"]):

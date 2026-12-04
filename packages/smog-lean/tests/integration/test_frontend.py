@@ -340,3 +340,17 @@ def test_lean_lakefile_and_module_system(tmp_path: Path):
     assert [d.qualified_name for d in project.definitions] == ["Ex.spin"]
     assert project.theorems[0].is_protected
     assert [c.qualified_name for c in project.constructors] == ["Ex.A.mk", "Ex.B.mk"]
+
+
+@needs_lake
+def test_deep_proof_preserves_shared_subterms(tmp_path: Path) -> None:
+    shutil.copy(FIXTURE / "lean-toolchain", tmp_path)
+    (tmp_path / "lakefile.toml").write_text('name = "probe"\n[[lean_lib]]\nname = "DeepProof"\n')
+    shutil.copy(FIXTURE.parent / "DeepProof.lean", tmp_path)
+    project = lean(Codebase(tmp_path), bodies=True)
+    proof = next(t.elaborated_body for t in project.theorems if t.name == "deep")
+    assert isinstance(proof, e.App) and isinstance(proof.function, e.App)
+    assert proof.function.argument is proof.argument
+    assert proof.used_constants() == {"True.intro", "keepTrue", "keepBoth"}
+    uses = (node.name for node in proof.argument.descendants() if isinstance(node, e.Const))
+    assert sum(name == "keepTrue" for name in uses) == 1200

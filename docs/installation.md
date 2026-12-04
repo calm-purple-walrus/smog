@@ -38,6 +38,20 @@ uv pip install --python .venv/bin/python \
 Follow the [agent plugin instructions](../packages/smog-agents/README.md)
 to log in to Claude Code or Codex before running policies that ask an agent.
 
+## Add the Python plugin
+
+Choose a Smog revision that includes `smog-py`. The plugin supports Python
+3.13 and later. The interpreter running the policy determines which Python
+syntax it can parse.
+
+```sh
+uv pip install --python .venv/bin/python \
+  "smog @ $SMOG_URL#subdirectory=packages/smog" \
+  "smog-py @ $SMOG_URL#subdirectory=packages/smog-py"
+```
+
+See the [Python policy example](../packages/smog-py/README.md#run-a-python-policy).
+
 ## Add the Lean plugin
 
 Choose a Smog revision that includes `smog-lean`. Install the core and plugin

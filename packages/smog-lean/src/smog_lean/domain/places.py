@@ -27,9 +27,6 @@ class Span:
 
     start: Place
     end: Place
-    from_expansion: bool = False
-    """Whether a macro wrote it. Its span is then where the macro is invoked, or where the code it was given is
-    written."""
 
     def __post_init__(self) -> None:
         if self.start.file != self.end.file:
