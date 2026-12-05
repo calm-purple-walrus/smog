@@ -6,9 +6,12 @@ import loop_policy
 import pytest
 
 from smog import Codebase
+from smog.domain.paths import CodebasePath
 from smog.infrastructure.cli import main
 from smog_py import python
 from smog_py import syntax as py
+from smog_py.adapters.python_ast.sources import Source
+from smog_py.adapters.python_ast.syntax import Syntax
 from smog_py.domain.places import Span
 
 
@@ -114,14 +117,34 @@ def f():
 
 
 def test_unknown_grammar_variant_keeps_its_family_and_children() -> None:
-    from smog_py.domain._syntax import view
-
     class FutureExpr(ast.expr):
         _fields = ("value",)
-        value = ast.Constant(value=42)
+        value = ast.parse("42", mode="eval").body
 
-    unknown = view(FutureExpr(), None)
+    unknown = Syntax(Source(CodebasePath("app.py"), "42\n")).convert(ast.copy_location(FutureExpr(), FutureExpr.value))
     assert type(unknown) is py.Expr
     (child,) = unknown.children
     assert isinstance(child, py.Constant)
     assert child.value == 42
+
+
+def test_unknown_grammar_family_becomes_a_traversable_node() -> None:
+    class FutureFamily(ast.AST):
+        _fields = ("value",)
+        value = ast.parse("42", mode="eval").body
+
+    unknown = Syntax(Source(CodebasePath("app.py"), "42\n")).convert(FutureFamily())
+    assert type(unknown) is py.SyntaxNode
+    (child,) = unknown.children
+    assert isinstance(child, py.Constant)
+
+
+def test_subclass_of_a_known_variant_keeps_its_fields() -> None:
+    class FutureCall(ast.Call):
+        pass
+
+    future = ast.fix_missing_locations(FutureCall(func=ast.Name("f"), args=[ast.Constant(1)], keywords=[]))
+    converted = Syntax(Source(CodebasePath("app.py"), "f(1)\n")).convert(future)
+    assert isinstance(converted, py.Call)
+    assert isinstance(converted.func, py.Name) and converted.func.id == "f"
+    assert [type(child) for child in converted.children] == [py.Name, py.Constant]
