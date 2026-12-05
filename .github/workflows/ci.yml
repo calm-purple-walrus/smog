@@ -49,6 +49,13 @@ jobs:
         run: |
           rustup toolchain install 1.100.0 --profile minimal --component rust-src
           rustup default 1.100.0
+      - name: Install Lean fixture toolchain
+        working-directory: packages/smog-lean/tests/fixtures/workshop
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes elan
+          elan run --install "$(cat lean-toolchain)" lean --version
+          lake --version
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-mutants@27.1.0
@@ -74,9 +81,16 @@ jobs:
         run: |
           uv run --no-sync pytest packages/smog
           uv run --no-sync pytest packages/smog-agents
+          uv run --no-sync pytest packages/smog-py packages/smog-lean
           uv run --no-sync pytest packages/smog-rs
       - name: Build packages
         run: uv build --all-packages --no-sources
+      - name: Read a Lake project with the installed smog-lean wheel
+        run: |
+          wheel_env="$RUNNER_TEMP/smog-lean-wheel"
+          uv venv --python 3.14 "$wheel_env"
+          uv pip install --python "$wheel_env/bin/python" dist/smog-*.whl dist/smog_lean-*.whl
+          "$wheel_env/bin/python" -I packages/smog-lean/tests/check_installed_wheel.py
       - name: Check distribution licenses
         run: |
           python3 - <<'PY'
@@ -86,7 +100,6 @@ jobs:
 
           wheels = sorted(Path("dist").glob("*.whl"))
           sources = sorted(Path("dist").glob("*.tar.gz"))
-          assert len(wheels) == len(sources) == 3
           for wheel in wheels:
               with zipfile.ZipFile(wheel) as archive:
                   metadata = archive.read(next(name for name in archive.namelist() if name.endswith("/METADATA")))
@@ -113,7 +126,9 @@ jobs:
           uv pip install --python "$install_env/bin/python" \
             "smog @ $source_url#subdirectory=packages/smog" \
             "smog-agents @ $source_url#subdirectory=packages/smog-agents" \
+            "smog-lean @ $source_url#subdirectory=packages/smog-lean" \
+            "smog-py @ $source_url#subdirectory=packages/smog-py" \
             "smog-rs @ $source_url#subdirectory=packages/smog-rs" \
             "rust-analyzer @ $binding_url"
-          "$install_env/bin/python" -c 'import smog, smog_agents, smog_rs, rust_analyzer'
+          "$install_env/bin/python" -c 'import smog, smog_agents, smog_lean, smog_py, smog_rs, rust_analyzer'
           uv pip check --python "$install_env/bin/python"

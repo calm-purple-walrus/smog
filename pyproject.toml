@@ -1,15 +1,22 @@
 # The workspace: Smog's core and its plugins, each a package under packages/ with its own tests.
-# Run each package's tests on their own, such as `uv run pytest packages/smog`: every package has a `tests` package.
+# The core, Rust and agent suites each have their own tests package and run separately.
+
+# When collecting the two language plugins together, their test modules have overlapping filenames.
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+pythonpath = ["packages/smog-py/examples"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
 
 [dependency-groups]
-dev = ["smog", "smog-agents", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
+dev = ["smog", "smog-agents", "smog-lean", "smog-py", "smog-rs", "pytest>=8", "pyright>=1.1.400", "ruff>=0.12"]
 
 [tool.uv.sources]
 smog = { workspace = true }
 smog-agents = { workspace = true }
+smog-lean = { workspace = true }
+smog-py = { workspace = true }
 smog-rs = { workspace = true }
 rust-analyzer = { git = "https://github.com/calm-purple-walrus/py-rust-analyzer.git", rev = "1f2658637e29472b1714cafc57a6b1b9c0e278e5" }
 
@@ -19,6 +26,8 @@ typeCheckingMode = "strict"
 executionEnvironments = [
     { root = "packages/smog", extraPaths = ["packages/smog/src"] },
     { root = "packages/smog-agents", extraPaths = ["packages/smog-agents/src", "packages/smog/src"] },
+    { root = "packages/smog-lean", extraPaths = ["packages/smog-lean/src", "packages/smog/src"] },
+    { root = "packages/smog-py", extraPaths = ["packages/smog-py/src", "packages/smog/src", "packages/smog-py/examples"] },
     { root = "packages/smog-rs", extraPaths = ["packages/smog-rs/src", "packages/smog/src", "examples"] },
     { root = "examples", extraPaths = ["packages/smog/src", "packages/smog-rs/src"] },
 ]
@@ -29,4 +38,4 @@ line-length = 120
 extend-exclude = ["docs"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["smog", "smog_agents", "smog_rs", "tests"]
+known-first-party = ["smog", "smog_agents", "smog_lean", "smog_py", "smog_rs", "tests"]
