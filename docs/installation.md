@@ -25,47 +25,25 @@ uv pip install --python .venv/bin/python \
 Then run a policy with `.venv/bin/smog policy policy.py`. See the
 [core examples](../packages/smog/README.md) for a complete script.
 
-## Add the agent plugin
+## Add a Python, Lean, or agent plugin
 
-Using the same `SMOG_URL`:
-
-```sh
-uv pip install --python .venv/bin/python \
-  "smog @ $SMOG_URL#subdirectory=packages/smog" \
-  "smog-agents @ $SMOG_URL#subdirectory=packages/smog-agents"
-```
-
-Follow the [agent plugin instructions](../packages/smog-agents/README.md)
-to log in to Claude Code or Codex before running policies that ask an agent.
-
-## Add the Python plugin
-
-Choose a Smog revision that includes `smog-py`. The plugin supports Python
-3.13 and later. The interpreter running the policy determines which Python
-syntax it can parse.
+Set `plugin` to the package you want and use the same `SMOG_URL` as for the core.
+Repeat the command for each plugin you need.
 
 ```sh
+plugin=smog-py
 uv pip install --python .venv/bin/python \
   "smog @ $SMOG_URL#subdirectory=packages/smog" \
-  "smog-py @ $SMOG_URL#subdirectory=packages/smog-py"
+  "$plugin @ $SMOG_URL#subdirectory=packages/$plugin"
 ```
 
-See the [Python policy example](../packages/smog-py/README.md#run-a-python-policy).
-
-## Add the Lean plugin
-
-Choose a Smog revision that includes `smog-lean`. Install the core and plugin
-from that revision, and make the target project's Lean toolchain and Lake
-available on your path.
-
-```sh
-uv pip install --python .venv/bin/python \
-  "smog @ $SMOG_URL#subdirectory=packages/smog" \
-  "smog-lean @ $SMOG_URL#subdirectory=packages/smog-lean"
-```
-
-Run the [Lean policy examples](../packages/smog-lean/README.md) on a trusted
-Lake project.
+- `smog-py` requires Python 3.14 or later. The interpreter running the policy
+  determines which syntax it can parse. [Python policy example](../packages/smog-py/README.md#run-a-python-policy)
+- `smog-lean` needs Lake (`lake` on your `PATH`) and the Lean toolchain named in
+  the target project's `lean-toolchain` file to analyze a trusted Lake project.
+  [Lean policy examples](../packages/smog-lean/README.md)
+- `smog-agents` requires you to log in to Claude Code or Codex before running
+  policies that ask an agent. [Agent setup](../packages/smog-agents/README.md)
 
 ## Add the Rust plugin
 
@@ -88,8 +66,7 @@ upgrading Smog, use the bindings pin documented at the chosen Smog revision.
 The core and bindings URLs must be explicit: installing a plugin alone does
 not tell the installer where to find these unpublished packages.
 
-To use multiple plugins, run their installation commands with the same
-`SMOG_URL`. See the [Rust examples](../packages/smog-rs/README.md).
+See the [Rust examples](../packages/smog-rs/README.md).
 
 ## Reproduce an installation
 

@@ -13,7 +13,7 @@ from smog.ports import DependencyError
 from smog_lean.adapters.frontend.json_values import array, string
 from smog_lean.adapters.frontend.reading import Reading
 from smog_lean.domain.lean import File, Lean, Module
-from smog_lean.ports import ROOT, LeanCode
+from smog_lean.ports import LeanCode
 
 _HELPERS = Path(__file__).resolve().parent
 # Load Lake before the Lean interpreter starts so Lean lakefiles can execute native Lake functions.
@@ -30,7 +30,7 @@ def _lake(root: Path, *args: str | Path) -> str:
 
 
 class LeanFrontend(LeanCode):
-    def code(self, codebase: Codebase, project_root: CodebasePath = ROOT, *, bodies: bool = False) -> Lean:
+    def code(self, codebase: Codebase, project_root: CodebasePath, *, bodies: bool = False) -> Lean:
         folder = Path(codebase.folder).resolve()
         root = folder / project_root
         context = str(root)

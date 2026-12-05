@@ -5,7 +5,37 @@ from pathlib import Path
 
 import pytest
 
+import smog_lean
+from smog import Codebase
 from smog.infrastructure.cli import main
+
+
+@pytest.mark.skipif(shutil.which("lake") is None, reason="needs Lake and the fixture toolchain")
+def test_public_model_types(tmp_path: Path) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "workshop"
+    project = tmp_path / "workshop"
+    shutil.copytree(fixture, project, ignore=shutil.ignore_patterns(".lake"))
+    model = smog_lean.lean(Codebase(project), bodies=True)
+    assert type(model) is smog_lean.Lean
+    assert type(model.modules[0]) is smog_lean.Module
+    assert type(model.files[0]) is smog_lean.File
+    assert {type(decl) for decl in model.declarations} == {
+        smog_lean.Axiom,
+        smog_lean.Class,
+        smog_lean.Constructor,
+        smog_lean.Definition,
+        smog_lean.Field,
+        smog_lean.Inductive,
+        smog_lean.Instance,
+        smog_lean.Structure,
+        smog_lean.Theorem,
+    }
+    theorem = next(t for t in model.theorems if t.name == "implicitProof")
+    assert smog_lean.Declaration in type(theorem).__mro__
+    assert type(theorem.span) is smog_lean.Span
+    assert type(theorem.place) is smog_lean.Place
+    assert isinstance(theorem.written_body, smog_lean.syntax.By)
+    assert isinstance(theorem.elaborated_type, smog_lean.expressions.Forall)
 
 
 @pytest.mark.skipif(shutil.which("lake") is None, reason="needs Lake and the fixture toolchain")

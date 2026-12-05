@@ -1,6 +1,0 @@
-name = "frontend_probe"
-defaultTargets = ["Fixture"]
-
-[[lean_lib]]
-name = "Fixture"
-roots = ["Base", "Client"]

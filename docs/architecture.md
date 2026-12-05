@@ -16,9 +16,3 @@ core.
 | Adapters | git CLI, GitHub API, Claude Code, Codex |
 | Application | Use cases that need ports, such as "evaluate the policies on base and head" or "load review history" |
 | Infrastructure | CLI, building the objects, writing the report files, exports for policy scripts |
-
-`smog-py` builds its read-only syntax views on Python's standard-library
-`ast`. Within its domain, syntax views and function bodies refer to their
-source `File` through type annotations. The layer test checks those imports
-for layer direction and checks runtime imports for cycles. In `smog-lean`,
-the cycle check also includes type-only imports.

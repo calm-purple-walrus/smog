@@ -3,10 +3,8 @@
 from collections.abc import Iterator
 
 from smog import Codebase, Warn, policy
-from smog_py import python
+from smog_py import Function, Span, python
 from smog_py import syntax as py
-from smog_py.domain.places import Span
-from smog_py.domain.python import Function
 
 
 def in_loop_bodies(function: Function) -> Iterator[py.SyntaxNode]:

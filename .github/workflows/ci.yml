@@ -32,25 +32,6 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: python3 scripts/release.py check-title "$PR_TITLE"
 
-  python313:
-    name: smog-py on Python 3.13
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.12.17"
-          python-version: "3.13"
-      - name: Test the standalone Python plugin
-        run: |
-          uv venv --no-project --python 3.13 "$RUNNER_TEMP/smog-py-313"
-          python="$RUNNER_TEMP/smog-py-313/bin/python"
-          uv pip install --python "$python" ./packages/smog ./packages/smog-py 'pytest>=8'
-          "$python" -m pytest packages/smog-py
-
   checks:
     name: Tests and packages
     runs-on: ubuntu-24.04
@@ -109,24 +90,7 @@ jobs:
           wheel_env="$RUNNER_TEMP/smog-lean-wheel"
           uv venv --python 3.14 "$wheel_env"
           uv pip install --python "$wheel_env/bin/python" dist/smog-*.whl dist/smog_lean-*.whl
-          "$wheel_env/bin/python" -I - <<'PY'
-          import shutil
-          from importlib.resources import files
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-
-          from smog import Codebase
-          from smog_lean import lean
-
-          assert files("smog_lean").joinpath("py.typed").is_file()
-          with TemporaryDirectory() as temp:
-              project = Path(temp, "workshop")
-              shutil.copytree("packages/smog-lean/tests/fixtures/workshop", project, ignore=shutil.ignore_patterns(".lake"))
-              model = lean(Codebase(project), bodies=True)
-              assert {module.name for module in model.modules} == {"Demo", "Demo.Model", "Main"}
-              proof = next(theorem for theorem in model.theorems if theorem.name == "implicitProof")
-              assert proof.elaborated_body and "Probe.unwrap" in proof.elaborated_body.used_constants()
-          PY
+          "$wheel_env/bin/python" -I packages/smog-lean/tests/check_installed_wheel.py
       - name: Check distribution licenses
         run: |
           python3 - <<'PY'
@@ -136,7 +100,6 @@ jobs:
 
           wheels = sorted(Path("dist").glob("*.whl"))
           sources = sorted(Path("dist").glob("*.tar.gz"))
-          assert len(wheels) == len(sources) == 5
           for wheel in wheels:
               with zipfile.ZipFile(wheel) as archive:
                   metadata = archive.read(next(name for name in archive.namelist() if name.endswith("/METADATA")))

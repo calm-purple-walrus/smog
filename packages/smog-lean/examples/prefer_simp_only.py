@@ -3,8 +3,7 @@
 from collections.abc import Iterator
 
 from smog import Codebase, Warn, policy
-from smog_lean import lean
-from smog_lean.domain import syntax
+from smog_lean import lean, syntax
 
 
 @policy

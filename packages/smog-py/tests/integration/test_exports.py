@@ -9,8 +9,32 @@ from smog.infrastructure.cli import main
 from smog_py import python
 
 
+def test_public_model_types(tmp_path: Path) -> None:
+    assert set(smog_py.__all__) == {
+        "Class",
+        "File",
+        "Function",
+        "Module",
+        "Place",
+        "Python",
+        "Span",
+        "python",
+        "syntax",
+    }
+    (tmp_path / "example.py").write_text("class Example:\n    def run(self):\n        pass\n")
+    project = python(Codebase(tmp_path))
+    (function,) = project.functions
+    assert type(project) is smog_py.Python
+    assert type(project.modules[0]) is smog_py.Module
+    assert type(project.files[0]) is smog_py.File
+    assert type(project.classes[0]) is smog_py.Class
+    assert type(function) is smog_py.Function
+    assert type(function.place) is smog_py.Place
+    assert type(function.span) is smog_py.Span
+    assert function.body is not None and type(function.body.statements[0]) is smog_py.syntax.Pass
+
+
 def test_public_reader_uses_codebase_relative_roots_and_shares_cached_reads(tmp_path: Path) -> None:
-    assert smog_py.__all__ == ["python", "syntax"]
     (tmp_path / "src").mkdir()
     (tmp_path / "src/main.py").write_text("import helpers\n")
     (tmp_path / "shared").mkdir()

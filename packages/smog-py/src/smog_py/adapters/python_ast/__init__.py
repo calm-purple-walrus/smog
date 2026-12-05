@@ -2,7 +2,6 @@
 
 import ast
 import tokenize
-from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 
@@ -19,15 +18,12 @@ from smog_py.ports import PythonCode
 class PythonAst(PythonCode):
     """Read selected .py files from Smog's inventory. The most specific enclosing import root wins."""
 
-    def __init__(self, files: Callable[[Codebase], Files]):
-        self._files = files
-
-    def code(self, codebase: Codebase, source_roots: tuple[CodebasePath, ...]) -> Python:
+    def code(self, codebase: Codebase, files: Files, source_roots: tuple[CodebasePath, ...]) -> Python:
         roots = sorted(source_roots, key=lambda root: len(root.parts), reverse=True)
         folder = Path(codebase.folder)
         modules: list[Module] = []
         sources: list[File] = []
-        for file in self._files(codebase):
+        for file in files:
             if file.path.suffix != ".py":
                 continue
             root = next((root for root in roots if file.path.parent.is_relative_to(root)), None)

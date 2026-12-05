@@ -322,7 +322,7 @@ def test_lean_lakefile_and_module_system(tmp_path: Path):
         "mutual\n  inductive A where\n  | mk : B → A\n  inductive B where\n  | mk : A → B\nend\n"
         "protected theorem ok : True := by trivial\nend Ex\n"
     )
-    project = LeanFrontend().code(Codebase(tmp_path))
+    project = LeanFrontend().code(Codebase(tmp_path), CodebasePath("."))
     (module,) = project.modules
     file = project.file(module.file)
     assert [(i.module, i.is_public, i.is_meta, i.import_all) for i in module.imports] == [

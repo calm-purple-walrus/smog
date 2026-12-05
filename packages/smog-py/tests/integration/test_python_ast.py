@@ -6,18 +6,16 @@ from loop_policy import awaits_in_loops
 
 from smog import files
 from smog.domain.codebase import Codebase
+from smog.domain.files import Files
 from smog.domain.paths import CodebasePath
+from smog.domain.targets import File
 from smog.ports import DependencyError
 from smog_py import python
 from smog_py.adapters.python_ast import PythonAst
-from smog_py.application.workflows import ReadPython
 from smog_py.domain.functions import ParameterKind
 from smog_py.domain.places import Place, Span, TokenKind
 from smog_py.domain.python import ClassKeyword, ImportedName
 from smog_py.domain.types import TypeParameterKind
-
-READ = ReadPython(PythonAst(files))
-ROOTS = (CodebasePath("."),)
 
 
 def test_await_sites_follow_lexical_loop_bodies_in_source_order(tmp_path: Path) -> None:
@@ -402,7 +400,7 @@ def test_imports_in_source_order_across_scopes(tmp_path: Path) -> None:
         "from ..other import *\n"
         "raise RuntimeError('source must never run')\n"
     )
-    project = READ(Codebase(tmp_path), ROOTS)
+    project = python(Codebase(tmp_path))
     initializer, helpers = project.modules
     relative, direct, star = initializer.imports
     assert relative.span == Span(Place(initializer.file, 2, 5), Place(initializer.file, 4, 6))
@@ -417,7 +415,9 @@ def test_imports_in_source_order_across_scopes(tmp_path: Path) -> None:
 
 def test_encoding_cookie_and_character_columns(tmp_path: Path) -> None:
     (tmp_path / "main.py").write_bytes("# coding: latin-1\r\né = 1; import café\r\n".encode("latin-1"))
-    (module,) = READ(Codebase(tmp_path), ROOTS).modules
+    (tmp_path / "outside_inventory.py").write_text("import ?")
+    inventory = Files([File("main.py", "")])
+    (module,) = PythonAst().code(Codebase(tmp_path), inventory, (CodebasePath("."),)).modules
     (statement,) = module.imports
     assert statement.names == (ImportedName("café"),)
     assert statement.span == Span(Place(module.file, 2, 8), Place(module.file, 2, 19))
@@ -432,11 +432,11 @@ def test_respects_git_inventory_and_uses_the_most_specific_root(tmp_path: Path) 
     (src / "ignored.py").write_text("import ?")
     (src / "notes.txt").write_text("import ?")
     (tmp_path / "outside.py").write_text("import ?")
-    roots = (CodebasePath("project"), CodebasePath("project/src"))
-    (module,) = READ(Codebase(tmp_path), roots).modules
+    roots = ("project", "project/src")
+    (module,) = python(Codebase(tmp_path), roots).modules
     assert module.name == "main"
     assert module.file == CodebasePath("project/src/main.py")
-    assert module.source_root == roots[1]
+    assert module.source_root == CodebasePath(roots[1])
 
 
 def test_syntax_error_identifies_the_location_and_allows_retry(tmp_path: Path) -> None:
@@ -444,13 +444,13 @@ def test_syntax_error_identifies_the_location_and_allows_retry(tmp_path: Path) -
     source.write_text("import sys\nimport ?\n")
     codebase = Codebase(tmp_path)
     with pytest.raises(DependencyError, match=r"broken\.py:2:8:"):
-        READ(codebase, ROOTS)
+        python(codebase)
     source.write_text("import os\n")
-    (reference,) = READ(codebase, ROOTS).import_references
+    (reference,) = python(codebase).import_references
     assert reference.requested == "os"
 
 
 def test_invalid_encoding_fails_the_read(tmp_path: Path) -> None:
     (tmp_path / "bad.py").write_bytes(b"# coding: ascii\n# \xff\n")
     with pytest.raises(DependencyError, match=r"bad\.py"):
-        READ(Codebase(tmp_path), ROOTS)
+        python(Codebase(tmp_path))

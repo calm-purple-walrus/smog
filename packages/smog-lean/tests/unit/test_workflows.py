@@ -5,11 +5,12 @@ import pytest
 
 from smog.domain.codebase import Codebase, Revision
 from smog.domain.errors import DomainError
+from smog.domain.paths import CodebasePath
 from smog.ports import DependencyError
 from smog_lean import lean
 from smog_lean.domain.lean import Lean
 from smog_lean.infrastructure import data
-from smog_lean.ports import ROOT, LeanCode
+from smog_lean.ports import LeanCode
 
 
 def test_public_reader_caches_by_codebase_root_and_body_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -21,7 +22,7 @@ def test_public_reader_caches_by_codebase_root_and_body_setting(tmp_path: Path, 
 
     default = lean(head)
     assert lean(head, ".", bodies=False) is default
-    reader.code.assert_called_once_with(head, ROOT, bodies=False)
+    reader.code.assert_called_once_with(head, CodebasePath("."), bodies=False)
     nested = lean(head, "./nested")
     assert lean(head, "nested/") is nested
     with_bodies = lean(head, bodies=True)
