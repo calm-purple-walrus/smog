@@ -24,6 +24,7 @@ from smog_lean.domain.lean import (
     Visibility,
 )
 from smog_lean.domain.places import Place, Span
+from smog_lean.domain.syntax import SyntaxForm, SyntaxNode
 
 FILE = CodebasePath("src/Base.lean")
 
@@ -95,6 +96,19 @@ def test_written_metadata_and_an_instance_without_a_written_name():
         replace(theorem, span=span(2, 5))
     with pytest.raises(DomainError):
         replace(theorem, name_span=Span(theorem.span.end, theorem.span.end))
+
+
+def test_written_fragments_and_explicit_locations_must_agree() -> None:
+    typ = SyntaxNode(kind="ident", form=SyntaxForm.IDENT, token="True", span=span(2, 2))
+    body = replace(typ, token="trivial", span=span(3, 3))
+    theorem = Theorem(module="Base", name="t", span=span(1, 3), written_type=typ, written_body=body)
+    located = replace(theorem, type_span=typ.span, body_span=body.span)
+    with pytest.raises(DomainError, match="type_span differs from written_type.span"):
+        replace(located, type_span=body.span)
+    with pytest.raises(DomainError, match="body_span differs from written_body.span"):
+        replace(located, written_body=typ)
+    with pytest.raises(DomainError, match="expected a nonempty span inside"):
+        replace(theorem, written_body=replace(body, span=span(4, 4)))
 
 
 def test_rejects_wrong_ownership_and_ambiguous_targets():

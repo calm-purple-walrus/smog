@@ -47,6 +47,23 @@ selected root-package modules. A Lake setup or elaboration error fails the read.
 
 ## Declarations, syntax and dependencies
 
+The [workshop's Main module](tests/fixtures/workshop/src/Main.lean) contains this theorem:
+
+```lean
+theorem implicitProof (α : Nat) : ⟪α⟫ = α := by simp
+```
+
+| Policy question | Where to look | What the workshop returns |
+|---|---|---|
+| Which declaration should receive a warning? | `lean.py` · the theorem's `path` | `Main::implicitProof` |
+| Which tactic did the author write? | `syntax.py` · the theorem's `written_body` | A `By` node containing a `Simp` tactic with `only == False` |
+| Which lemma did Lean use to prove it? | `expressions.py` · the theorem's `elaborated_body.used_constants()` | The set includes `Probe.unwrap`, a simp lemma from the imported module |
+
+The declaration and its written syntax are available on a default read.
+Pass `bodies=True` to inspect the proof term. On that term, `descendants()`
+visits every occurrence, while `unique_descendants()` visits each shared
+subterm once by object identity. Both start with the term's children.
+
 - `project.declarations` includes written definitions, theorems, axioms,
   instances, inductives and their constructors, and structures and classes
   with their fields. For example, a policy can iterate `project.inductives`

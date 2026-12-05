@@ -42,7 +42,11 @@ class Attribute:
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
 class Declaration(Target):
-    """A written declaration. Its module and Lean namespace are independent."""
+    """A written declaration. Its module and Lean namespace are independent.
+
+    Type and body spans can be supplied on their own. When a written fragment
+    and its corresponding explicit span both carry a location, the locations must agree.
+    """
 
     module: str
     name: str
@@ -70,10 +74,18 @@ class Declaration(Target):
             raise DomainError("a declaration needs a module and a name")
         if self.span.start == self.span.end:
             raise DomainError(f"{self.path} needs a nonempty source span")
+
+        def fragment_span(label: str, part: Span | None, node: SyntaxNode | None) -> Span | None:
+            if node is None or node.span is None:
+                return part
+            if part is not None and part != node.span:
+                raise DomainError(f"{self.path}: {label}_span differs from written_{label}.span")
+            return node.span
+
         for part in (
             self.name_span,
-            self.type_span,
-            self.body_span,
+            fragment_span("type", self.type_span, self.written_type),
+            fragment_span("body", self.body_span, self.written_body),
             *(binder.span for binder in self.binders),
             *(attribute.span for attribute in self.attributes),
         ):

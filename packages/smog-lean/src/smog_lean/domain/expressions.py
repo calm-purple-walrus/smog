@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
+from itertools import chain
 from typing import Literal as Tag
 
 from smog.domain.errors import DomainError
@@ -69,21 +70,26 @@ class Expr:
             yield expr
             pending.extend(reversed(expr.children))
 
-    def used_constants(self) -> frozenset[str]:
-        """Direct constant names, including the structure name in a projection, as in Lean's getUsedConstants."""
-        names: set[str] = set()
-        visited: set[int] = set()
-        pending: list[Expr] = [self]
+    def unique_descendants(self) -> Iterator[Expr]:
+        """Visit each distinct child or deeper subterm once, by object identity, in first-visit preorder."""
+        visited = {id(self)}
+        pending = list(reversed(self.children))
         while pending:
             expr = pending.pop()
             if id(expr) in visited:
                 continue
             visited.add(id(expr))
+            yield expr
+            pending.extend(reversed(expr.children))
+
+    def used_constants(self) -> frozenset[str]:
+        """Direct constant names, including the structure name in a projection, as in Lean's getUsedConstants."""
+        names: set[str] = set()
+        for expr in chain((self,), self.unique_descendants()):
             if isinstance(expr, Const):
                 names.add(expr.name)
             elif isinstance(expr, Proj):
                 names.add(expr.type_name)
-            pending.extend(expr.children)
         return frozenset(names)
 
 

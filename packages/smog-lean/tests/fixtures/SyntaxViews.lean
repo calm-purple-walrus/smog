@@ -26,4 +26,6 @@ def terms {α : Type} [Inhabited α] (x y : α) : Nat → α :=
 
 def cases : Nat → Nat := fun | 0 => 1 | n => n
 
+def binderKinds {α : Type} ⦃β : Type⦄ [Inhabited α] [inst : Inhabited β] (x y : α) : α := x
+
 example (n : Nat) : ⟪n⟫ = n := by simp (disch := simp only) [unwrap]

@@ -51,7 +51,17 @@ def test_shared_terms_and_deep_applications():
     # A shared graph of this depth has more occurrences than can be enumerated.
     for _ in range(80):
         expr = e.App(expr, expr)
+    assert sum(1 for _ in expr.unique_descendants()) == 1280
     assert expr.used_constants() == {"N.f"}
+
+
+def test_unique_descendants_visit_distinct_objects_in_preorder() -> None:
+    left = e.Const("f")
+    right = e.Const("f")
+    pair = e.App(left, right)
+    root = e.App(pair, left)
+    assert list(map(id, root.unique_descendants())) == [id(pair), id(left), id(right)]
+    assert list(left.unique_descendants()) == []
 
 
 def test_natural_numbers_and_indices():

@@ -99,3 +99,26 @@ def test_named_fields_share_original_syntax(project: Path):
     )
     assert any(n.kind == "Lean.Parser.Attr.simp" for n in tagged.modifiers.descendants())
     assert not any(isinstance(n, s.Simp) for n in tagged.descendants())
+
+
+def test_declaration_and_syntax_binders_agree(project: Path) -> None:
+    model = lean(Codebase(project))
+    declaration = next(d for d in model.definitions if d.name == "binderKinds")
+    module = model.module_of(declaration)
+    file = model.file(module.file)
+    command = next(
+        c for c in module.commands if isinstance(c, s.DeclarationCommand) and c.name and c.name.token == "binderKinds"
+    )
+    expected = [
+        (BinderKind.IMPLICIT, ("α",), "{α : Type}"),
+        (BinderKind.STRICT_IMPLICIT, ("β",), "⦃β : Type⦄"),
+        (BinderKind.INSTANCE_IMPLICIT, (), "[Inhabited α]"),
+        (BinderKind.INSTANCE_IMPLICIT, ("inst",), "[inst : Inhabited β]"),
+        (BinderKind.EXPLICIT, ("x", "y"), "(x y : α)"),
+    ]
+    for summary, node, (kind, names, source) in zip(declaration.binders, command.binders, expected, strict=True):
+        assert isinstance(node, s.Binder)
+        assert summary.kind == node.binder_kind == kind
+        assert summary.names == tuple(n.token for n in node.names) == names
+        assert summary.span == node.span
+        assert file.text_of(summary.span) == source
