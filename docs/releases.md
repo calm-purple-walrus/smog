@@ -15,8 +15,8 @@ squash merge increments that version:
 - A declared breaking change increments the minor and resets the patch:
   `0.2.3` becomes `0.3.0`.
 
-Versions remain `0.x.y`. The Git tag identifies the released source for all three
-packages. The Python package metadata remains at its existing version; use the
+Versions remain `0.x.y`. The Git tag identifies the released source for the
+Smog core and all its plugins. The Python package metadata remains at its existing version; use the
 Git tag or full commit hash to select a release when installing from GitHub.
 
 ## Pull requests

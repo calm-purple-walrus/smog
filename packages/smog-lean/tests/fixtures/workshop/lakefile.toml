@@ -1,0 +1,13 @@
+name = "workshop"
+srcDir = "src"
+defaultTargets = ["App"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Demo"
+
+[[lean_exe]]
+name = "App"
+root = "Main"
