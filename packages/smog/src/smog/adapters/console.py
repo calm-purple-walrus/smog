@@ -323,7 +323,4 @@ def diagnostics(section: Section, encoding: str, *, full: bool = True, width: in
                 if full and finding.details:
                     yield Padding(_text(finding.details, encoding), (0, 0, 0, 8), expand=False)
         if entry.error:
-            if full:
-                yield Padding(_text(entry.error, encoding), (0, 0, 0, 8), expand=False)
-            else:
-                yield _compact("        " + entry.error, encoding, width)
+            yield Padding(_text(entry.error, encoding), (0, 0, 0, 8), expand=False)

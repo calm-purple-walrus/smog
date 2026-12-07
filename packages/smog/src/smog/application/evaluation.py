@@ -8,7 +8,7 @@ from types import TracebackType
 from typing import Self, cast
 
 from smog.domain.codebase import Codebase, Measured, MeasurementDefinition
-from smog.domain.errors import DomainError
+from smog.domain.errors import DomainError, describe_error
 from smog.domain.findings import Finding
 from smog.domain.policies import Findings, Gate, Outcome, Policy, checked_finding
 from smog.domain.targets import Target
@@ -125,7 +125,7 @@ class Evaluation:
                         if isinstance(produced, AsyncGenerator):
                             await produced.aclose()
             except Exception as error:  # noqa: BLE001 user scripts may raise any exception
-                return Outcome(rule, tuple(findings), f"{type(error).__name__}: {error}")
+                return Outcome(rule, tuple(findings), describe_error(error))
             finally:
                 closing = True
                 await _cancel_and_drain(list(self._tasks))

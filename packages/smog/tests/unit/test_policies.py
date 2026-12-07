@@ -73,3 +73,17 @@ def test_a_finding_can_be_about_the_whole_codebase() -> None:
     assert Policy(lambda codebase: [Block(codebase, "score 0.50")]).outcome(code).findings == (
         Block(code, "score 0.50"),
     )
+
+
+def test_grouped_policy_errors_show_nested_failures() -> None:
+    def broken(code: Codebase) -> list[Finding]:
+        raise ExceptionGroup(
+            "reviews failed",
+            [ValueError("missing source"), ExceptionGroup("nested", [RuntimeError("review timed out")])],
+        )
+
+    outcome = Policy(broken).outcome(codebase())
+    assert outcome.status is Status.FAILED
+    assert outcome.error is not None
+    assert "ValueError: missing source" in outcome.error
+    assert "RuntimeError: review timed out" in outcome.error
