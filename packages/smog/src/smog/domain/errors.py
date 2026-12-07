@@ -1,4 +1,6 @@
 import math
+import traceback
+from typing import cast
 
 
 class DomainError(Exception):
@@ -21,3 +23,10 @@ def require_finite(value: object, what: str) -> float:
     if not math.isfinite(number):
         raise PolicyError(f"{what} must be a finite number, not {value!r}")
     return float(number)
+
+
+def describe_error(error: BaseException) -> str:
+    """Keep nested failures and their tracebacks when concurrent checks fail."""
+    if isinstance(error, BaseExceptionGroup):
+        return "".join(traceback.format_exception(cast(BaseException, error))).rstrip()
+    return f"{type(error).__name__}: {error}"

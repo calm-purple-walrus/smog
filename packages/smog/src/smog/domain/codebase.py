@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Generic, TypeVar, cast
 
-from smog.domain.errors import DomainError
+from smog.domain.errors import DomainError, describe_error
 from smog.domain.paths import CodebasePath
 from smog.domain.targets import Target
 
@@ -106,7 +106,7 @@ class FailedScore:
 
     @property
     def error(self) -> str:
-        return f"{type(self.cause).__name__}: {self.cause}"
+        return describe_error(self.cause)
 
 
 class Codebase(Target):

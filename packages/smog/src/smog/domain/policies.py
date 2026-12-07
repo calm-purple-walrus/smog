@@ -6,7 +6,7 @@ from enum import Enum
 from inspect import getdoc
 
 from smog.domain.codebase import Codebase
-from smog.domain.errors import DomainError, PolicyError
+from smog.domain.errors import DomainError, PolicyError, describe_error
 from smog.domain.findings import Block, Finding, Warn
 
 
@@ -116,7 +116,7 @@ def _outcome(of: Policy | Gate, call: Callable[[], Findings], *codebases: Codeba
         for found in produced:
             findings.append(checked_finding(found, codebases))
     except Exception as error:  # noqa: BLE001 the policy script may raise anything
-        return Outcome(of, tuple(findings), f"{type(error).__name__}: {error}")
+        return Outcome(of, tuple(findings), describe_error(error))
     return Outcome(of, tuple(findings))
 
 

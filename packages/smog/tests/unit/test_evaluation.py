@@ -610,3 +610,28 @@ def test_immediate_results_are_cached_with_an_eager_task_factory() -> None:
             loop.set_task_factory(None)
 
     asyncio.run(run())
+
+
+def test_task_group_failure_reports_the_underlying_error() -> None:
+    async def broken(code: Codebase) -> list[object]:
+        async def fail() -> None:
+            raise ValueError("review did not read assigned source")
+
+        async with asyncio.TaskGroup() as group:
+            group.create_task(fail())
+        return []
+
+    async def run() -> None:
+        async with Evaluation() as evaluation:
+            outcome = await evaluation.outcome(policy(broken), Codebase(PurePath(".")))
+        assert outcome.status is Status.FAILED
+        assert outcome.error is not None
+        assert "ValueError: review did not read assigned source" in outcome.error
+        assert "Traceback" in outcome.error
+
+    asyncio.run(run())
+
+
+def test_failed_score_reports_nested_errors() -> None:
+    failure = FailedScore(ExceptionGroup("score failed", [ValueError("missing measurement")]))
+    assert "ValueError: missing measurement" in failure.error

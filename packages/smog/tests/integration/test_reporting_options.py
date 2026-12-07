@@ -175,3 +175,46 @@ def test_report_write_failure_is_explicit_and_never_claims_a_saved_file(
     if json_output:
         data = json.loads(output.out)
         assert data["report_path"] is None and data["exit_code"] == 2
+
+
+@pytest.mark.parametrize("options", [[], ["--full"], ["--json"], ["--filter", "block"]])
+def test_grouped_check_failures_show_causes_in_terminal_and_saved_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, options: list[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    script = tmp_path / "failure.py"
+    script.write_text("""import asyncio
+from smog import policy
+
+@policy
+async def review(code):
+    async def fail():
+        try:
+            raise OSError("source unavailable")
+        except OSError as cause:
+            raise ExceptionGroup("nested failures", [ValueError("review failed"), RuntimeError("invalid response")]) from cause
+    async with asyncio.TaskGroup() as group:
+        group.create_task(fail())
+    return []
+""")
+    assert main(["policy", *options, str(script)]) == 1
+    output = capsys.readouterr()
+    assert output.err == ""
+    if "--json" in options:
+        displayed = json.loads(output.out)
+        path = Path(displayed["report_path"])
+        errors = [entry["error"] for section in displayed["sections"] for entry in section["entries"] if entry["error"]]
+        visible = "\n".join(errors)
+    else:
+        note = next(line for line in output.out.splitlines() if line.startswith("Full report: "))
+        path = Path(note.removeprefix("Full report: "))
+        visible = output.out
+    saved = json.loads(path.read_text())
+    errors = [entry["error"] for section in saved["sections"] for entry in section["entries"] if entry["error"]]
+    for rendered in (visible, "\n".join(errors)):
+        assert "OSError: source unavailable" in rendered
+        assert "ValueError: review failed" in rendered
+        assert "RuntimeError: invalid response" in rendered
+        assert "Traceback" in rendered
+    assert 'File "' in "\n".join(errors)
+    assert "failure.py" in "\n".join(errors)
