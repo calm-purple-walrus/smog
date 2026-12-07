@@ -86,6 +86,7 @@ def test_smog_agents_exports_everything_a_smog_script_uses_of_it() -> None:
         "Other",
         "Read",
         "Search",
+        "ToolSettings",
         "ToolUse",
         "Transcript",
         "ask",
