@@ -1,6 +1,7 @@
 """The adapters smog-agents uses, and how a smog script asks agents about a codebase with them."""
 
 from collections.abc import Sequence
+from functools import cache
 
 from smog.domain.codebase import Codebase
 from smog.domain.targets import Target
@@ -21,14 +22,28 @@ SESSIONS: dict[Tool, AgentSession] = {
 what its tool said of its usage."""
 
 
+@cache
+def _configured_sessions(config: ToolSettings) -> dict[Tool, AgentSession]:
+    return {Tool.CLAUDE_CODE: ClaudeCode(config), Tool.CODEX: Codex(config)}
+
+
 async def ask[Value](
-    codebase: Codebase, target: Target, prompt: str, shape: type[Value], agents: Sequence[Agent]
+    codebase: Codebase,
+    target: Target,
+    prompt: str,
+    shape: type[Value],
+    agents: Sequence[Agent],
+    *,
+    config: ToolSettings | None = None,
 ) -> Answer[Value]:
     """The `Answer` of the first agent in `agents`, an order of preference, that can answer the prompt about the
     target. The target is a file, a folder, the codebase itself or a target of a plugin; the agent may read the whole
     codebase and changes nothing. The answer is an instance of `shape`, a dataclass whose JSON schema both Claude
     Code and Codex take; a policy error says why another shape is refused. An agent is passed over when its
-    tool has used its reserve in `SETTINGS`, 90%, or more of its tightest usage window, or when the tool is not
+    tool has used its reserve, by default 90%, or more of its tightest usage window, or when the tool is not
     installed, not logged in or at its usage limit. A run asks once for a codebase, target, prompt, shape and agents,
-    and every later call returns that answer."""
-    return await Ask(SESSIONS)(codebase, Question(target, prompt), PydanticShape(shape), tuple(agents))
+    and every later call returns that answer. `config` applies to each tool independently. Equal settings share
+    pacing, concurrency and known usage for the process; different settings have separate state. Configuration
+    does not change the answer's cache key: the first caller chooses settings for a shared pending question."""
+    sessions = SESSIONS if config is None or config == ToolSettings() else _configured_sessions(config)
+    return await Ask(sessions)(codebase, Question(target, prompt), PydanticShape(shape), tuple(agents))

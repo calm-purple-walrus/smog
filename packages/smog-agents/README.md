@@ -196,9 +196,25 @@ The Claude Agent SDK has no public way to find its copy, so log in to Claude Cod
 - Independent questions can run concurrently. By default there is no concurrency cap. Each adapter starts its
   questions at least 6 seconds apart and checks usage before admission. Claude reports usage during a question;
   Codex refreshes it before each turn. Already-running questions may finish after the reserve is reached.
-- `ToolSettings(max_concurrency=N)` sets an optional cap when constructing an adapter. The default is `None`.
-  `seconds_between_starts` and `reserve` configure spacing and the usage threshold. These settings are currently
-  adapter configuration; the policy API has no configuration argument.
+- Pass `config=ToolSettings(...)` to `ask` to configure each tool's concurrency cap, spacing and usage threshold:
+
+  ```python
+  from smog_agents import Agent, ToolSettings, ask
+
+  CONFIG = ToolSettings(seconds_between_starts=0.2, max_concurrency=50, reserve=0.9)
+  AGENTS = (Agent.codex("gpt-6-astra", effort="high"),)
+  answer = await ask(codebase, target, prompt, Shape, AGENTS, config=CONFIG)
+  ```
+
+  Omit `config` or use `ToolSettings()` for the defaults: no concurrency cap (`None`), 6 seconds between starts,
+  and a reserve of 0.9. Settings are immutable and validated at construction: the cap is a positive integer or
+  `None`, spacing is finite and nonnegative, and reserve is above 0 and at most 1.
+- Equal settings share pacing, capacity and known usage for the process, separately for each tool. Different
+  settings have independent state and do not change defaults or pending requests. Define settings once for a
+  policy; each distinct settings value retains a pair of sessions. `agents` still selects providers, models,
+  efforts and fallback order.
+- Configuration does not change answer caching. Calls with the same codebase, target, prompt, shape and agents
+  share the answer even with different settings. The first caller chooses settings for a shared pending question.
 - An adapter supports concurrent questions on one asyncio event loop and reuse in later loops after all prior
   calls finish. Simultaneous use from multiple threads or loops is unsupported.
 
