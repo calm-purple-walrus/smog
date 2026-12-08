@@ -7,8 +7,8 @@ from typing import cast
 
 from smog.domain.paths import CodebasePath
 from smog_py.adapters.python_ast.sources import Header, Source
+from smog_py.adapters.python_ast.syntax import Syntax
 from smog_py.domain import syntax
-from smog_py.domain._syntax import view
 from smog_py.domain.functions import FunctionBody, Parameter, ParameterKind
 from smog_py.domain.python import Class, ClassKeyword, Function, Import, ImportedName, Module
 from smog_py.domain.types import TypeParameter, TypeParameterKind
@@ -30,6 +30,7 @@ def _statements(body: list[ast.stmt]) -> Iterator[Definition | ast.Import | ast.
 class Reading:
     def __init__(self, source: Source):
         self.source = source
+        self.syntax = Syntax(source)
 
     def module(self, tree: ast.Module, root: CodebasePath) -> Module:
         imports: list[Import] = []
@@ -61,7 +62,7 @@ class Reading:
                 place=header.name,
                 decorators=header.decorators,
                 _parsed_decorators=tuple(
-                    (text, cast(syntax.Expr, view(expression, self.source.file)))
+                    (text, cast(syntax.Expr, self.syntax.convert(expression)))
                     for text, expression in zip(header.decorators, node.decorator_list, strict=True)
                 ),
                 documentation=documentation or "",
@@ -86,8 +87,7 @@ class Reading:
                     is_async=isinstance(node, ast.AsyncFunctionDef),
                     body=FunctionBody(
                         self.source.body_span(node, has_docstring=documentation is not None),
-                        tuple(node.body),
-                        self.source.file,
+                        tuple(cast(syntax.Stmt, self.syntax.convert(statement)) for statement in node.body),
                     ),
                     parameters=tuple(self._parameters(node.args, header)),
                     returns=self.source.expression(node.returns, header) if node.returns is not None else None,
