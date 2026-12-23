@@ -54,6 +54,7 @@ from smog_agents.ports.agent_session import (
     NotInstalled,
     NotLoggedIn,
     ReserveUsed,
+    ToolUnavailable,
     UsageLimitReached,
 )
 
@@ -221,7 +222,11 @@ class ClaudeCode(AgentSession):
                 session.answer = answer
                 session.said = said
             case AssistantMessage(error="authentication_failed"):
-                session.logged_out = True
+                session.unavailable = NotLoggedIn(Tool.CLAUDE_CODE)
+            case AssistantMessage(error=code) if code in ("billing_error", "oauth_org_not_allowed"):
+                session.unavailable = ToolUnavailable(
+                    Tool.CLAUDE_CODE, f"Claude Code subscription unavailable ({code})"
+                )
             case AssistantMessage(content=blocks):
                 session.steps.add(blocks, by_agent=True)
             case UserMessage(content=str() as text):
@@ -324,7 +329,7 @@ class _Session:
     """None until a result gives the answer, which is never null: its schema is that of an object."""
     said: str | None = None
     """The text of the result."""
-    logged_out: bool = False
+    unavailable: ToolUnavailable | None = None
     limit: UsageLimit | None = None
     closing: bool = False
 
@@ -398,8 +403,8 @@ def _error(error: ClaudeSDKError | ValidationError, session: _Session, agent: Ag
             return NotInstalled(Tool.CLAUDE_CODE)
         case ResultError() if session.limit is not None:
             return UsageLimitReached(Tool.CLAUDE_CODE, session.limit.resets_at)
-        case ResultError() if session.logged_out:
-            return NotLoggedIn(Tool.CLAUDE_CODE)
+        case ResultError() if session.unavailable is not None:
+            return session.unavailable
         case ResultError(subtype="error_max_structured_output_retries", result=said):
             return NoAnswer(agent, said)
         case _:

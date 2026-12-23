@@ -13,8 +13,9 @@ from smog import Codebase, Evaluation
 from smog.domain.errors import DomainError
 from smog.ports import DependencyError
 from smog_agents import Agent, ToolSettings, ask
-from smog_agents.adapters.claude_code import ClaudeCode
+from smog_agents.adapters.claude_code import ClaudeCode, ClaudeCodeError
 from smog_agents.adapters.codex import Codex
+from smog_agents.application.workflows import NoAgentAnswered
 from smog_agents.domain.agents import Tool
 from smog_agents.infrastructure import data
 from tests.test_support.programs import ClaudeCodeProgram, CodexProgram, claude_code_output, codex_script
@@ -158,6 +159,37 @@ async def test_config_preserves_usage_and_agent_fallback(programs: Path) -> None
     )
     assert second.agent == agents[1]
     assert len(starts(programs / "claude")) == len(starts(programs / "codex")) == 1
+
+
+@pytest.mark.parametrize("code", ["oauth_org_not_allowed", "billing_error"])
+async def test_unavailable_claude_subscription_falls_back_to_codex(programs: Path, code: str) -> None:
+    output = claude_code_output("not_logged_in.jsonl", programs)
+    for event in output:
+        if event["type"] == "assistant":
+            event["error"] = code
+            event["message"]["content"][0]["text"] = "Subscription unavailable"
+        if event["type"] == "result":
+            event["result"] = "Subscription unavailable"
+    ClaudeCodeProgram(programs / "claude", output)
+    (programs / "codex/release").touch()
+    codebase = Codebase(programs)
+    config = ToolSettings(seconds_between_starts=0)
+    answer = await ask(codebase, codebase, "Question", Number, list(AGENTS.values()), config=config)
+    assert answer.agent == AGENTS["codex"]
+    assert answer.value.number == 42
+    with pytest.raises(NoAgentAnswered, match=code):
+        await ask(codebase, codebase, "Claude only", Number, [AGENTS["claude"]], config=config)
+
+
+async def test_unknown_claude_model_does_not_fall_back(programs: Path) -> None:
+    ClaudeCodeProgram(programs / "claude", claude_code_output("no_such_model.jsonl", programs))
+    (programs / "codex/release").touch()
+    codebase = Codebase(programs)
+    with pytest.raises(ClaudeCodeError):
+        await ask(
+            codebase, codebase, "Question", Number, list(AGENTS.values()), config=ToolSettings(seconds_between_starts=0)
+        )
+    assert not starts(programs / "codex")
 
 
 async def test_different_configs_have_independent_capacity(programs: Path) -> None:

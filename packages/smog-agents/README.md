@@ -190,8 +190,8 @@ The Claude Agent SDK has no public way to find its copy, so log in to Claude Cod
 ## Choosing an agent
 
 - An agent is passed over when its tool has used 90% or more of its tightest usage window, or when the tool is not
-  installed, not logged in or at its usage limit. Any other failure, such as an unknown model, ends the measurement
-  with an error: Smog does not hide it by asking another agent.
+  installed, is logged out, has reached its usage limit or reports an unavailable Claude subscription.
+  Other failures, such as an unknown model, end the measurement with an error.
 - When no agent can answer, the error names each agent and why it was passed over.
 - Independent questions can run concurrently. By default there is no concurrency cap. Each adapter starts its
   questions at least 6 seconds apart and checks usage before admission. Claude reports usage during a question;
@@ -257,7 +257,9 @@ The Claude Agent SDK has no public way to find its copy, so log in to Claude Cod
 - Claude Code says how much of its usage is used only along with an answer. Until its first answer of a run, Smog
   asks Claude Code even when it has used more than 90%.
 - Smog passes over Claude Code at its usage limit when Claude Code rejects a question in a rate limit event. A
-  billing error, or a rate limit error without such an event, ends the measurement with an error.
+  rate limit error without such an event ends the measurement with an error.
+- When Claude Code reports `billing_error` or `oauth_org_not_allowed`, Smog tries the next configured tool.
+  If none can answer, the error includes the Claude Code error code.
 - Smog reads the share used of Claude Code's usage windows from a field that the SDK leaves untyped
   (`unifiedWindows`). If Claude Code stops sending it, every question to Claude Code fails.
 - Smog reads the usage of Codex before each question. It reads Codex's main usage limit only,
