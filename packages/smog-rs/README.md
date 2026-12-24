@@ -57,19 +57,6 @@ Use `features=frozenset({"my_feature"})` to select named features instead.
 For a Cargo workspace below the codebase root, pass its relative manifest
 path: `rust(codebase, manifest_path="backend/Cargo.toml")`.
 
-## Inspect Rust conversions
-
-For `impl From<Weight> for Packet` with `type Weight = Amount<u64>`, the first
-`implementation.trait_arguments` entry has the resolved path of `Amount<u64>`.
-Its `alias_path` identifies the declaration of `Weight`, even when the import
-renames it. The same applies to `implementation.type`. Only the outer alias
-is recorded. Without a known alias, `alias_path` is `None`.
-
-Use `generic_parameters` on a type, implementation, trait, function or type alias
-to read type and const parameters in declaration order. It excludes lifetimes
-and implicit `Self`. For `Buffer<const N: usize, T>` it gives `N` then `T`.
-The existing `type_parameters` still gives only `T`.
-
 ## Limitations
 
 ### Declarations and source lines
