@@ -14,6 +14,21 @@ ALLOWED = {
     "infrastructure": {"domain", "ports", "adapters", "application", "infrastructure"},
 }
 """For each layer, the layers its modules may import, of this package and of the core."""
+STANDARD_LIBRARY = {
+    "__future__",
+    "abc",
+    "bisect",
+    "collections.abc",
+    "dataclasses",
+    "enum",
+    "functools",
+    "importlib.util",
+    "pathlib",
+    "re",
+    "types",
+    "typing",
+}
+"""The standard-library modules that the domain and ports may import. Parsers such as ast stay in adapters."""
 
 
 def module(file: Path) -> str:
@@ -53,7 +68,7 @@ def imports(file: Path, *, runtime_only: bool = False) -> set[str]:
 
 
 USED = {name: imports(file) for name, file in MODULES.items()}
-# Syntax views and parsed bodies refer to their source File in annotations.
+# Test discovery names the declarations it reads only in annotations, because domain.python imports it.
 # Check those imports for layer direction above, and check executable imports for cycles.
 GRAPH = {name: imports(file, runtime_only=True) & MODULES.keys() for name, file in MODULES.items()}
 
@@ -72,6 +87,17 @@ def test_each_layer_imports_only_the_layers_it_may_of_this_package_and_of_the_co
         if used.split(".")[0] in ("smog", "smog_py") and layer(used) not in ALLOWED[layer(name)]
     ]
     assert "smog_py.domain.python" in MODULES and wrong == []
+
+
+def test_domain_and_ports_import_only_listed_standard_library_modules() -> None:
+    external = [
+        (name, used)
+        for name, uses in USED.items()
+        if layer(name) in ("domain", "ports")
+        for used in uses
+        if used.split(".")[0] not in ("smog", "smog_py") and used not in STANDARD_LIBRARY
+    ]
+    assert external == []
 
 
 def test_no_module_imports_itself_through_others_at_runtime() -> None:

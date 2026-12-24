@@ -7,12 +7,17 @@ from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass
 from io import StringIO
+from itertools import accumulate
 from token import tok_name
 
 from smog.domain.paths import CodebasePath
 from smog_py.domain.comments import Comment
 from smog_py.domain.places import Place, Span, Token, TokenKind
 from smog_py.domain.python import File
+
+type Located = (
+    ast.stmt | ast.expr | ast.excepthandler | ast.arg | ast.keyword | ast.alias | ast.pattern | ast.type_param
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +34,7 @@ class Header:
 class Source:
     def __init__(self, file: CodebasePath, source: str):
         self.path = file
+        self._character_starts: dict[int, tuple[int, ...]] = {}
         # Normalize physical lines for tokenize, retaining the original endings for source slices.
         tokens = list(tokenize.generate_tokens(StringIO(source, newline=None).readline))
         self.file = self._source_file(source, tokens)
@@ -101,8 +107,22 @@ class Source:
     def _token_place(self, position: tuple[int, int]) -> Place:
         return Place(self.path, position[0], position[1] + 1)
 
+    def _place(self, line: int, byte_offset: int) -> Place:
+        starts = self._character_starts.get(line)
+        if starts is None:
+            # The UTF-8 offset of each character, computed once per line. Empty for ASCII, where offsets are columns.
+            text = self.file.line_texts[line - 1]
+            starts = () if text.isascii() else tuple(accumulate((len(c.encode()) for c in text), initial=0))
+            self._character_starts[line] = starts
+        return Place(self.path, line, (bisect_left(starts, byte_offset) if starts else byte_offset) + 1)
+
+    def span(self, node: Located) -> Span:
+        """Convert a node parsed from this file from UTF-8 byte offsets to character columns."""
+        assert node.end_lineno is not None and node.end_col_offset is not None
+        return Span(self._place(node.lineno, node.col_offset), self._place(node.end_lineno, node.end_col_offset))
+
     def expression_span(self, node: ast.expr, header: Header) -> Span:
-        span = self.file.ast_span(node)
+        span = self.span(node)
         start, end = span.start, span.end
         left, right = header.index(start), header.index(end)
         tokens = header.tokens
@@ -121,12 +141,12 @@ class Source:
 
     def statement_span(self, node: ast.stmt, header: Header | None = None) -> Span:
         """Include any decorators attached to a declaration."""
-        span = self.file.ast_span(node)
+        span = self.span(node)
         return Span(header.start, span.end) if header else span
 
     def body_span(self, node: ast.FunctionDef | ast.AsyncFunctionDef, *, has_docstring: bool) -> Span:
         """Start at the first statement after the docstring, including any nested decorators."""
-        end = self.file.ast_span(node).end
+        end = self.span(node).end
         if has_docstring and len(node.body) == 1:
             return Span(end, end)
         first = node.body[1 if has_docstring else 0]
@@ -139,7 +159,7 @@ class Source:
 
     def parameter_span(self, arg: ast.arg, header: Header, default: Span | None, *, variadic: bool) -> Span:
         """Include the leading * or ** and the default expression when present."""
-        span = self.file.ast_span(arg)
+        span = self.span(arg)
         start = span.start
         if variadic:
             start = self._token_place(header.tokens[header.index(start) - 1].start)

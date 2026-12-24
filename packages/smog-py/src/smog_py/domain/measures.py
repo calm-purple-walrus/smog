@@ -1,29 +1,33 @@
 """Measurements of written Python code."""
 
-import ast
+from smog_py.domain import syntax as py
 
 
-def nesting(body: tuple[ast.stmt, ...]) -> int:
+def nesting(body: tuple[py.Stmt, ...]) -> int:
     """Maximum block depth from zero. A match adds a case list and a case body."""
     deepest = 0
-    pending: list[tuple[ast.stmt | ast.ExceptHandler | ast.match_case, int]] = [(stmt, 0) for stmt in body]
+    pending: list[tuple[py.Stmt | py.ExceptHandler | py.MatchCase, int]] = [(stmt, 0) for stmt in body]
     while pending:
         node, depth = pending.pop()
         deepest = max(deepest, depth)
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+        if isinstance(node, (py.ClassDef, py.FunctionDef, py.AsyncFunctionDef)):
             continue
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.ExceptHandler):
+        for child in node.children:
+            if isinstance(child, py.ExceptHandler):
                 pending.append((child, depth))
-            elif isinstance(node, ast.If) and isinstance(child, ast.If) and child.col_offset == node.col_offset:
-                # Aligned branches share a level even though the AST nests them.
+            elif (
+                isinstance(node, py.If)
+                and isinstance(child, py.If)
+                and child.span.start.column == node.span.start.column
+            ):
+                # Aligned branches share a level even though the syntax nests them.
                 pending.append((child, depth))
-            elif isinstance(child, (ast.stmt, ast.match_case)):
+            elif isinstance(child, (py.Stmt, py.MatchCase)):
                 pending.append((child, depth + 1))
     return deepest
 
 
-def complexity(body: tuple[ast.stmt, ...]) -> int:
+def complexity(body: tuple[py.Stmt, ...]) -> int:
     """Score one function body, starting at one.
 
     Count each if, elif, conditional expression and comprehension filter as a condition.
@@ -31,17 +35,17 @@ def complexity(body: tuple[ast.stmt, ...]) -> int:
     case guard and explicit await also adds one. Returns and raises carry no discount.
     """
     score = 1
-    pending: list[ast.AST] = list(body)
+    pending: list[py.SyntaxNode] = list(body)
     while pending:
         node = pending.pop()
-        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        if isinstance(node, (py.ClassDef, py.FunctionDef, py.AsyncFunctionDef, py.Lambda)):
             continue
-        if isinstance(node, (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.Await)):
+        if isinstance(node, (py.If, py.IfExp, py.For, py.AsyncFor, py.While, py.ExceptHandler, py.Await)):
             score += 1
-        elif isinstance(node, ast.comprehension):
+        elif isinstance(node, py.Comprehension):
             score += 1 + len(node.ifs)
-        elif isinstance(node, ast.Match):
+        elif isinstance(node, py.Match):
             score += len(node.cases) > 1
             score += sum(case.guard is not None for case in node.cases)
-        pending.extend(ast.iter_child_nodes(node))
+        pending.extend(node.children)
     return score

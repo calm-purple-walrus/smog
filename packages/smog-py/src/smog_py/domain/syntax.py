@@ -1,1374 +1,883 @@
-"""Read-only Python syntax views. Generated from CPython v3.14.0 by scripts/generate_syntax.py."""
+"""Python syntax types. Generated from CPython v3.14.0 by scripts/generate_syntax.py."""
 
 from __future__ import annotations
 
-from typing import cast
+from dataclasses import dataclass
 
 from smog_py.domain._syntax import LiteralValue, SpannedNode, SyntaxNode
 
 
-class ModuleNode(SyntaxNode, grammar="mod"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ModuleNode(SyntaxNode):
+    pass
 
 
-class Module(ModuleNode, grammar="Module"):
-    __slots__ = ()
-    __match_args__ = ("body", "type_ignores")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Module(ModuleNode):
+    body: tuple[Stmt, ...]
+    type_ignores: tuple[TypeIgnoreNode, ...]
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
-    @property
-    def type_ignores(self) -> tuple[TypeIgnoreNode, ...]:
-        return cast("tuple[TypeIgnoreNode, ...]", self._field("type_ignores"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Interactive(ModuleNode):
+    body: tuple[Stmt, ...]
 
 
-class Interactive(ModuleNode, grammar="Interactive"):
-    __slots__ = ()
-    __match_args__ = ("body",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Expression(ModuleNode):
+    body: Expr
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class FunctionType(ModuleNode):
+    argtypes: tuple[Expr, ...]
+    returns: Expr
 
-class Expression(ModuleNode, grammar="Expression"):
-    __slots__ = ()
-    __match_args__ = ("body",)
 
-    @property
-    def body(self) -> Expr:
-        return cast("Expr", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Stmt(SpannedNode):
+    pass
 
 
-class FunctionType(ModuleNode, grammar="FunctionType"):
-    __slots__ = ()
-    __match_args__ = ("argtypes", "returns")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class FunctionDef(Stmt):
+    name: str
+    args: Arguments
+    body: tuple[Stmt, ...]
+    decorator_list: tuple[Expr, ...]
+    returns: Expr | None
+    type_comment: str | None
+    type_params: tuple[TypeParam, ...]
 
-    @property
-    def argtypes(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("argtypes"))
 
-    @property
-    def returns(self) -> Expr:
-        return cast("Expr", self._field("returns"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class AsyncFunctionDef(Stmt):
+    name: str
+    args: Arguments
+    body: tuple[Stmt, ...]
+    decorator_list: tuple[Expr, ...]
+    returns: Expr | None
+    type_comment: str | None
+    type_params: tuple[TypeParam, ...]
 
 
-class Stmt(SpannedNode, grammar="stmt"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ClassDef(Stmt):
+    name: str
+    bases: tuple[Expr, ...]
+    keywords: tuple[Keyword, ...]
+    body: tuple[Stmt, ...]
+    decorator_list: tuple[Expr, ...]
+    type_params: tuple[TypeParam, ...]
 
 
-class FunctionDef(Stmt, grammar="FunctionDef"):
-    __slots__ = ()
-    __match_args__ = ("name", "args", "body", "decorator_list", "returns", "type_comment", "type_params")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Return(Stmt):
+    value: Expr | None
 
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
 
-    @property
-    def args(self) -> Arguments:
-        return cast("Arguments", self._field("args"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Delete(Stmt):
+    targets: tuple[Expr, ...]
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
-    @property
-    def decorator_list(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("decorator_list"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Assign(Stmt):
+    targets: tuple[Expr, ...]
+    value: Expr
+    type_comment: str | None
 
-    @property
-    def returns(self) -> Expr | None:
-        return cast("Expr | None", self._field("returns"))
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeAlias(Stmt):
+    name: Expr
+    type_params: tuple[TypeParam, ...]
+    value: Expr
 
-    @property
-    def type_params(self) -> tuple[TypeParam, ...]:
-        return cast("tuple[TypeParam, ...]", self._field("type_params"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class AugAssign(Stmt):
+    target: Expr
+    op: Operator
+    value: Expr
 
-class AsyncFunctionDef(Stmt, grammar="AsyncFunctionDef"):
-    __slots__ = ()
-    __match_args__ = ("name", "args", "body", "decorator_list", "returns", "type_comment", "type_params")
 
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class AnnAssign(Stmt):
+    target: Expr
+    annotation: Expr
+    value: Expr | None
+    simple: int
 
-    @property
-    def args(self) -> Arguments:
-        return cast("Arguments", self._field("args"))
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class For(Stmt):
+    target: Expr
+    iter: Expr
+    body: tuple[Stmt, ...]
+    orelse: tuple[Stmt, ...]
+    type_comment: str | None
 
-    @property
-    def decorator_list(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("decorator_list"))
 
-    @property
-    def returns(self) -> Expr | None:
-        return cast("Expr | None", self._field("returns"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class AsyncFor(Stmt):
+    target: Expr
+    iter: Expr
+    body: tuple[Stmt, ...]
+    orelse: tuple[Stmt, ...]
+    type_comment: str | None
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
 
-    @property
-    def type_params(self) -> tuple[TypeParam, ...]:
-        return cast("tuple[TypeParam, ...]", self._field("type_params"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class While(Stmt):
+    test: Expr
+    body: tuple[Stmt, ...]
+    orelse: tuple[Stmt, ...]
 
 
-class ClassDef(Stmt, grammar="ClassDef"):
-    __slots__ = ()
-    __match_args__ = ("name", "bases", "keywords", "body", "decorator_list", "type_params")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class If(Stmt):
+    test: Expr
+    body: tuple[Stmt, ...]
+    orelse: tuple[Stmt, ...]
 
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
 
-    @property
-    def bases(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("bases"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class With(Stmt):
+    items: tuple[WithItem, ...]
+    body: tuple[Stmt, ...]
+    type_comment: str | None
 
-    @property
-    def keywords(self) -> tuple[Keyword, ...]:
-        return cast("tuple[Keyword, ...]", self._field("keywords"))
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class AsyncWith(Stmt):
+    items: tuple[WithItem, ...]
+    body: tuple[Stmt, ...]
+    type_comment: str | None
 
-    @property
-    def decorator_list(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("decorator_list"))
 
-    @property
-    def type_params(self) -> tuple[TypeParam, ...]:
-        return cast("tuple[TypeParam, ...]", self._field("type_params"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Match(Stmt):
+    subject: Expr
+    cases: tuple[MatchCase, ...]
 
 
-class Return(Stmt, grammar="Return"):
-    __slots__ = ()
-    __match_args__ = ("value",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Raise(Stmt):
+    exc: Expr | None
+    cause: Expr | None
 
-    @property
-    def value(self) -> Expr | None:
-        return cast("Expr | None", self._field("value"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Try(Stmt):
+    body: tuple[Stmt, ...]
+    handlers: tuple[ExceptionHandler, ...]
+    orelse: tuple[Stmt, ...]
+    finalbody: tuple[Stmt, ...]
 
-class Delete(Stmt, grammar="Delete"):
-    __slots__ = ()
-    __match_args__ = ("targets",)
 
-    @property
-    def targets(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("targets"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TryStar(Stmt):
+    body: tuple[Stmt, ...]
+    handlers: tuple[ExceptionHandler, ...]
+    orelse: tuple[Stmt, ...]
+    finalbody: tuple[Stmt, ...]
 
 
-class Assign(Stmt, grammar="Assign"):
-    __slots__ = ()
-    __match_args__ = ("targets", "value", "type_comment")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Assert(Stmt):
+    test: Expr
+    msg: Expr | None
 
-    @property
-    def targets(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("targets"))
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Import(Stmt):
+    names: tuple[Alias, ...]
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ImportFrom(Stmt):
+    module: str | None
+    names: tuple[Alias, ...]
+    level: int | None
 
-class TypeAlias(Stmt, grammar="TypeAlias"):
-    __slots__ = ()
-    __match_args__ = ("name", "type_params", "value")
 
-    @property
-    def name(self) -> Expr:
-        return cast("Expr", self._field("name"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Global(Stmt):
+    names: tuple[str, ...]
 
-    @property
-    def type_params(self) -> tuple[TypeParam, ...]:
-        return cast("tuple[TypeParam, ...]", self._field("type_params"))
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Nonlocal(Stmt):
+    names: tuple[str, ...]
 
 
-class AugAssign(Stmt, grammar="AugAssign"):
-    __slots__ = ()
-    __match_args__ = ("target", "op", "value")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ExprStmt(Stmt):
+    value: Expr
 
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
 
-    @property
-    def op(self) -> Operator:
-        return cast("Operator", self._field("op"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Pass(Stmt):
+    pass
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Break(Stmt):
+    pass
 
-class AnnAssign(Stmt, grammar="AnnAssign"):
-    __slots__ = ()
-    __match_args__ = ("target", "annotation", "value", "simple")
 
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Continue(Stmt):
+    pass
 
-    @property
-    def annotation(self) -> Expr:
-        return cast("Expr", self._field("annotation"))
 
-    @property
-    def value(self) -> Expr | None:
-        return cast("Expr | None", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Expr(SpannedNode):
+    pass
 
-    @property
-    def simple(self) -> int:
-        return cast("int", self._field("simple"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BoolOp(Expr):
+    op: BooleanOperator
+    values: tuple[Expr, ...]
 
-class For(Stmt, grammar="For"):
-    __slots__ = ()
-    __match_args__ = ("target", "iter", "body", "orelse", "type_comment")
 
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class NamedExpr(Expr):
+    target: Expr
+    value: Expr
 
-    @property
-    def iter(self) -> Expr:
-        return cast("Expr", self._field("iter"))
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BinOp(Expr):
+    left: Expr
+    op: Operator
+    right: Expr
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class UnaryOp(Expr):
+    op: UnaryOperator
+    operand: Expr
 
 
-class AsyncFor(Stmt, grammar="AsyncFor"):
-    __slots__ = ()
-    __match_args__ = ("target", "iter", "body", "orelse", "type_comment")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Lambda(Expr):
+    args: Arguments
+    body: Expr
 
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
 
-    @property
-    def iter(self) -> Expr:
-        return cast("Expr", self._field("iter"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class IfExp(Expr):
+    test: Expr
+    body: Expr
+    orelse: Expr
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Dict(Expr):
+    keys: tuple[Expr | None, ...]
+    values: tuple[Expr, ...]
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Set(Expr):
+    elts: tuple[Expr, ...]
 
-class While(Stmt, grammar="While"):
-    __slots__ = ()
-    __match_args__ = ("test", "body", "orelse")
 
-    @property
-    def test(self) -> Expr:
-        return cast("Expr", self._field("test"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ListComp(Expr):
+    elt: Expr
+    generators: tuple[Comprehension, ...]
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class SetComp(Expr):
+    elt: Expr
+    generators: tuple[Comprehension, ...]
 
 
-class If(Stmt, grammar="If"):
-    __slots__ = ()
-    __match_args__ = ("test", "body", "orelse")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class DictComp(Expr):
+    key: Expr
+    value: Expr
+    generators: tuple[Comprehension, ...]
 
-    @property
-    def test(self) -> Expr:
-        return cast("Expr", self._field("test"))
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class GeneratorExp(Expr):
+    elt: Expr
+    generators: tuple[Comprehension, ...]
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Await(Expr):
+    value: Expr
 
-class With(Stmt, grammar="With"):
-    __slots__ = ()
-    __match_args__ = ("items", "body", "type_comment")
 
-    @property
-    def items(self) -> tuple[WithItem, ...]:
-        return cast("tuple[WithItem, ...]", self._field("items"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Yield(Expr):
+    value: Expr | None
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class YieldFrom(Expr):
+    value: Expr
 
 
-class AsyncWith(Stmt, grammar="AsyncWith"):
-    __slots__ = ()
-    __match_args__ = ("items", "body", "type_comment")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Compare(Expr):
+    left: Expr
+    ops: tuple[ComparisonOperator, ...]
+    comparators: tuple[Expr, ...]
 
-    @property
-    def items(self) -> tuple[WithItem, ...]:
-        return cast("tuple[WithItem, ...]", self._field("items"))
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Call(Expr):
+    func: Expr
+    args: tuple[Expr, ...]
+    keywords: tuple[Keyword, ...]
 
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class FormattedValue(Expr):
+    value: Expr
+    conversion: int
+    format_spec: Expr | None
 
-class Match(Stmt, grammar="Match"):
-    __slots__ = ()
-    __match_args__ = ("subject", "cases")
 
-    @property
-    def subject(self) -> Expr:
-        return cast("Expr", self._field("subject"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Interpolation(Expr):
+    value: Expr
+    str: str | None
+    conversion: int
+    format_spec: Expr | None
 
-    @property
-    def cases(self) -> tuple[MatchCase, ...]:
-        return cast("tuple[MatchCase, ...]", self._field("cases"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class JoinedStr(Expr):
+    values: tuple[Expr, ...]
 
-class Raise(Stmt, grammar="Raise"):
-    __slots__ = ()
-    __match_args__ = ("exc", "cause")
 
-    @property
-    def exc(self) -> Expr | None:
-        return cast("Expr | None", self._field("exc"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TemplateStr(Expr):
+    values: tuple[Expr, ...]
 
-    @property
-    def cause(self) -> Expr | None:
-        return cast("Expr | None", self._field("cause"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Constant(Expr):
+    value: LiteralValue
+    kind: str | None
 
-class Try(Stmt, grammar="Try"):
-    __slots__ = ()
-    __match_args__ = ("body", "handlers", "orelse", "finalbody")
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Attribute(Expr):
+    value: Expr
+    attr: str
+    ctx: ExprContext
 
-    @property
-    def handlers(self) -> tuple[ExceptionHandler, ...]:
-        return cast("tuple[ExceptionHandler, ...]", self._field("handlers"))
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Subscript(Expr):
+    value: Expr
+    slice: Expr
+    ctx: ExprContext
 
-    @property
-    def finalbody(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("finalbody"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Starred(Expr):
+    value: Expr
+    ctx: ExprContext
 
-class TryStar(Stmt, grammar="TryStar"):
-    __slots__ = ()
-    __match_args__ = ("body", "handlers", "orelse", "finalbody")
 
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Name(Expr):
+    id: str
+    ctx: ExprContext
 
-    @property
-    def handlers(self) -> tuple[ExceptionHandler, ...]:
-        return cast("tuple[ExceptionHandler, ...]", self._field("handlers"))
 
-    @property
-    def orelse(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("orelse"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class List(Expr):
+    elts: tuple[Expr, ...]
+    ctx: ExprContext
 
-    @property
-    def finalbody(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("finalbody"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Tuple(Expr):
+    elts: tuple[Expr, ...]
+    ctx: ExprContext
 
-class Assert(Stmt, grammar="Assert"):
-    __slots__ = ()
-    __match_args__ = ("test", "msg")
 
-    @property
-    def test(self) -> Expr:
-        return cast("Expr", self._field("test"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Slice(Expr):
+    lower: Expr | None
+    upper: Expr | None
+    step: Expr | None
 
-    @property
-    def msg(self) -> Expr | None:
-        return cast("Expr | None", self._field("msg"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ExprContext(SyntaxNode):
+    pass
 
-class Import(Stmt, grammar="Import"):
-    __slots__ = ()
-    __match_args__ = ("names",)
 
-    @property
-    def names(self) -> tuple[Alias, ...]:
-        return cast("tuple[Alias, ...]", self._field("names"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Load(ExprContext):
+    pass
 
 
-class ImportFrom(Stmt, grammar="ImportFrom"):
-    __slots__ = ()
-    __match_args__ = ("module", "names", "level")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Store(ExprContext):
+    pass
 
-    @property
-    def module(self) -> str | None:
-        return cast("str | None", self._field("module"))
 
-    @property
-    def names(self) -> tuple[Alias, ...]:
-        return cast("tuple[Alias, ...]", self._field("names"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Del(ExprContext):
+    pass
 
-    @property
-    def level(self) -> int | None:
-        return cast("int | None", self._field("level"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BooleanOperator(SyntaxNode):
+    pass
 
-class Global(Stmt, grammar="Global"):
-    __slots__ = ()
-    __match_args__ = ("names",)
 
-    @property
-    def names(self) -> tuple[str, ...]:
-        return cast("tuple[str, ...]", self._field("names"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class And(BooleanOperator):
+    pass
 
 
-class Nonlocal(Stmt, grammar="Nonlocal"):
-    __slots__ = ()
-    __match_args__ = ("names",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Or(BooleanOperator):
+    pass
 
-    @property
-    def names(self) -> tuple[str, ...]:
-        return cast("tuple[str, ...]", self._field("names"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Operator(SyntaxNode):
+    pass
 
-class ExprStmt(Stmt, grammar="Expr"):
-    __slots__ = ()
-    __match_args__ = ("value",)
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Add(Operator):
+    pass
 
 
-class Pass(Stmt, grammar="Pass"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Sub(Operator):
+    pass
 
 
-class Break(Stmt, grammar="Break"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Mult(Operator):
+    pass
 
 
-class Continue(Stmt, grammar="Continue"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatMult(Operator):
+    pass
 
 
-class Expr(SpannedNode, grammar="expr"):
-    __slots__ = ()
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Div(Operator):
+    pass
 
 
-class BoolOp(Expr, grammar="BoolOp"):
-    __slots__ = ()
-    __match_args__ = ("op", "values")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Mod(Operator):
+    pass
 
-    @property
-    def op(self) -> BooleanOperator:
-        return cast("BooleanOperator", self._field("op"))
 
-    @property
-    def values(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("values"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Pow(Operator):
+    pass
 
 
-class NamedExpr(Expr, grammar="NamedExpr"):
-    __slots__ = ()
-    __match_args__ = ("target", "value")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class LShift(Operator):
+    pass
 
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class RShift(Operator):
+    pass
 
 
-class BinOp(Expr, grammar="BinOp"):
-    __slots__ = ()
-    __match_args__ = ("left", "op", "right")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BitOr(Operator):
+    pass
 
-    @property
-    def left(self) -> Expr:
-        return cast("Expr", self._field("left"))
 
-    @property
-    def op(self) -> Operator:
-        return cast("Operator", self._field("op"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BitXor(Operator):
+    pass
 
-    @property
-    def right(self) -> Expr:
-        return cast("Expr", self._field("right"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class BitAnd(Operator):
+    pass
 
-class UnaryOp(Expr, grammar="UnaryOp"):
-    __slots__ = ()
-    __match_args__ = ("op", "operand")
 
-    @property
-    def op(self) -> UnaryOperator:
-        return cast("UnaryOperator", self._field("op"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class FloorDiv(Operator):
+    pass
 
-    @property
-    def operand(self) -> Expr:
-        return cast("Expr", self._field("operand"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class UnaryOperator(SyntaxNode):
+    pass
 
-class Lambda(Expr, grammar="Lambda"):
-    __slots__ = ()
-    __match_args__ = ("args", "body")
 
-    @property
-    def args(self) -> Arguments:
-        return cast("Arguments", self._field("args"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Invert(UnaryOperator):
+    pass
 
-    @property
-    def body(self) -> Expr:
-        return cast("Expr", self._field("body"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Not(UnaryOperator):
+    pass
 
-class IfExp(Expr, grammar="IfExp"):
-    __slots__ = ()
-    __match_args__ = ("test", "body", "orelse")
 
-    @property
-    def test(self) -> Expr:
-        return cast("Expr", self._field("test"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class UAdd(UnaryOperator):
+    pass
 
-    @property
-    def body(self) -> Expr:
-        return cast("Expr", self._field("body"))
 
-    @property
-    def orelse(self) -> Expr:
-        return cast("Expr", self._field("orelse"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class USub(UnaryOperator):
+    pass
 
 
-class Dict(Expr, grammar="Dict"):
-    __slots__ = ()
-    __match_args__ = ("keys", "values")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ComparisonOperator(SyntaxNode):
+    pass
 
-    @property
-    def keys(self) -> tuple[Expr | None, ...]:
-        return cast("tuple[Expr | None, ...]", self._field("keys"))
 
-    @property
-    def values(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("values"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Eq(ComparisonOperator):
+    pass
 
 
-class Set(Expr, grammar="Set"):
-    __slots__ = ()
-    __match_args__ = ("elts",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class NotEq(ComparisonOperator):
+    pass
 
-    @property
-    def elts(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("elts"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Lt(ComparisonOperator):
+    pass
 
-class ListComp(Expr, grammar="ListComp"):
-    __slots__ = ()
-    __match_args__ = ("elt", "generators")
 
-    @property
-    def elt(self) -> Expr:
-        return cast("Expr", self._field("elt"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class LtE(ComparisonOperator):
+    pass
 
-    @property
-    def generators(self) -> tuple[Comprehension, ...]:
-        return cast("tuple[Comprehension, ...]", self._field("generators"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Gt(ComparisonOperator):
+    pass
 
-class SetComp(Expr, grammar="SetComp"):
-    __slots__ = ()
-    __match_args__ = ("elt", "generators")
 
-    @property
-    def elt(self) -> Expr:
-        return cast("Expr", self._field("elt"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class GtE(ComparisonOperator):
+    pass
 
-    @property
-    def generators(self) -> tuple[Comprehension, ...]:
-        return cast("tuple[Comprehension, ...]", self._field("generators"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Is(ComparisonOperator):
+    pass
 
-class DictComp(Expr, grammar="DictComp"):
-    __slots__ = ()
-    __match_args__ = ("key", "value", "generators")
 
-    @property
-    def key(self) -> Expr:
-        return cast("Expr", self._field("key"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class IsNot(ComparisonOperator):
+    pass
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
-    @property
-    def generators(self) -> tuple[Comprehension, ...]:
-        return cast("tuple[Comprehension, ...]", self._field("generators"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class In(ComparisonOperator):
+    pass
 
 
-class GeneratorExp(Expr, grammar="GeneratorExp"):
-    __slots__ = ()
-    __match_args__ = ("elt", "generators")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class NotIn(ComparisonOperator):
+    pass
 
-    @property
-    def elt(self) -> Expr:
-        return cast("Expr", self._field("elt"))
 
-    @property
-    def generators(self) -> tuple[Comprehension, ...]:
-        return cast("tuple[Comprehension, ...]", self._field("generators"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Comprehension(SyntaxNode):
+    target: Expr
+    iter: Expr
+    ifs: tuple[Expr, ...]
+    is_async: int
 
 
-class Await(Expr, grammar="Await"):
-    __slots__ = ()
-    __match_args__ = ("value",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ExceptionHandler(SpannedNode):
+    pass
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ExceptHandler(ExceptionHandler):
+    type: Expr | None
+    name: str | None
+    body: tuple[Stmt, ...]
 
-class Yield(Expr, grammar="Yield"):
-    __slots__ = ()
-    __match_args__ = ("value",)
 
-    @property
-    def value(self) -> Expr | None:
-        return cast("Expr | None", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Arguments(SyntaxNode):
+    posonlyargs: tuple[Arg, ...]
+    args: tuple[Arg, ...]
+    vararg: Arg | None
+    kwonlyargs: tuple[Arg, ...]
+    kw_defaults: tuple[Expr | None, ...]
+    kwarg: Arg | None
+    defaults: tuple[Expr, ...]
 
 
-class YieldFrom(Expr, grammar="YieldFrom"):
-    __slots__ = ()
-    __match_args__ = ("value",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Arg(SpannedNode):
+    arg: str
+    annotation: Expr | None
+    type_comment: str | None
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Keyword(SpannedNode):
+    arg: str | None
+    value: Expr
 
-class Compare(Expr, grammar="Compare"):
-    __slots__ = ()
-    __match_args__ = ("left", "ops", "comparators")
 
-    @property
-    def left(self) -> Expr:
-        return cast("Expr", self._field("left"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Alias(SpannedNode):
+    name: str
+    asname: str | None
 
-    @property
-    def ops(self) -> tuple[ComparisonOperator, ...]:
-        return cast("tuple[ComparisonOperator, ...]", self._field("ops"))
 
-    @property
-    def comparators(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("comparators"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class WithItem(SyntaxNode):
+    context_expr: Expr
+    optional_vars: Expr | None
 
 
-class Call(Expr, grammar="Call"):
-    __slots__ = ()
-    __match_args__ = ("func", "args", "keywords")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchCase(SyntaxNode):
+    pattern: Pattern
+    guard: Expr | None
+    body: tuple[Stmt, ...]
 
-    @property
-    def func(self) -> Expr:
-        return cast("Expr", self._field("func"))
 
-    @property
-    def args(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("args"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class Pattern(SpannedNode):
+    pass
 
-    @property
-    def keywords(self) -> tuple[Keyword, ...]:
-        return cast("tuple[Keyword, ...]", self._field("keywords"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchValue(Pattern):
+    value: Expr
 
-class FormattedValue(Expr, grammar="FormattedValue"):
-    __slots__ = ()
-    __match_args__ = ("value", "conversion", "format_spec")
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchSingleton(Pattern):
+    value: LiteralValue
 
-    @property
-    def conversion(self) -> int:
-        return cast("int", self._field("conversion"))
 
-    @property
-    def format_spec(self) -> Expr | None:
-        return cast("Expr | None", self._field("format_spec"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchSequence(Pattern):
+    patterns: tuple[Pattern, ...]
 
 
-class Interpolation(Expr, grammar="Interpolation"):
-    __slots__ = ()
-    __match_args__ = ("value", "str", "conversion", "format_spec")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchMapping(Pattern):
+    keys: tuple[Expr, ...]
+    patterns: tuple[Pattern, ...]
+    rest: str | None
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
-    @property
-    def str(self) -> str | None:
-        return cast("str | None", self._field("str"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchClass(Pattern):
+    cls: Expr
+    patterns: tuple[Pattern, ...]
+    kwd_attrs: tuple[str, ...]
+    kwd_patterns: tuple[Pattern, ...]
 
-    @property
-    def conversion(self) -> int:
-        return cast("int", self._field("conversion"))
 
-    @property
-    def format_spec(self) -> Expr | None:
-        return cast("Expr | None", self._field("format_spec"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchStar(Pattern):
+    name: str | None
 
 
-class JoinedStr(Expr, grammar="JoinedStr"):
-    __slots__ = ()
-    __match_args__ = ("values",)
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchAs(Pattern):
+    pattern: Pattern | None
+    name: str | None
 
-    @property
-    def values(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("values"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class MatchOr(Pattern):
+    patterns: tuple[Pattern, ...]
 
-class TemplateStr(Expr, grammar="TemplateStr"):
-    __slots__ = ()
-    __match_args__ = ("values",)
 
-    @property
-    def values(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("values"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeIgnoreNode(SyntaxNode):
+    pass
 
 
-class Constant(Expr, grammar="Constant"):
-    __slots__ = ()
-    __match_args__ = ("value", "kind")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeIgnore(TypeIgnoreNode):
+    lineno: int
+    tag: str
 
-    @property
-    def value(self) -> LiteralValue:
-        return cast("LiteralValue", self._field("value"))
 
-    @property
-    def kind(self) -> str | None:
-        return cast("str | None", self._field("kind"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeParam(SpannedNode):
+    pass
 
 
-class Attribute(Expr, grammar="Attribute"):
-    __slots__ = ()
-    __match_args__ = ("value", "attr", "ctx")
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeVar(TypeParam):
+    name: str
+    bound: Expr | None
+    default_value: Expr | None
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
 
-    @property
-    def attr(self) -> str:
-        return cast("str", self._field("attr"))
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ParamSpec(TypeParam):
+    name: str
+    default_value: Expr | None
 
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
 
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class TypeVarTuple(TypeParam):
+    name: str
+    default_value: Expr | None
 
-class Subscript(Expr, grammar="Subscript"):
-    __slots__ = ()
-    __match_args__ = ("value", "slice", "ctx")
 
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
-
-    @property
-    def slice(self) -> Expr:
-        return cast("Expr", self._field("slice"))
-
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
-
-
-class Starred(Expr, grammar="Starred"):
-    __slots__ = ()
-    __match_args__ = ("value", "ctx")
-
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
-
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
-
-
-class Name(Expr, grammar="Name"):
-    __slots__ = ()
-    __match_args__ = ("id", "ctx")
-
-    @property
-    def id(self) -> str:
-        return cast("str", self._field("id"))
-
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
-
-
-class List(Expr, grammar="List"):
-    __slots__ = ()
-    __match_args__ = ("elts", "ctx")
-
-    @property
-    def elts(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("elts"))
-
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
-
-
-class Tuple(Expr, grammar="Tuple"):
-    __slots__ = ()
-    __match_args__ = ("elts", "ctx")
-
-    @property
-    def elts(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("elts"))
-
-    @property
-    def ctx(self) -> ExprContext:
-        return cast("ExprContext", self._field("ctx"))
-
-
-class Slice(Expr, grammar="Slice"):
-    __slots__ = ()
-    __match_args__ = ("lower", "upper", "step")
-
-    @property
-    def lower(self) -> Expr | None:
-        return cast("Expr | None", self._field("lower"))
-
-    @property
-    def upper(self) -> Expr | None:
-        return cast("Expr | None", self._field("upper"))
-
-    @property
-    def step(self) -> Expr | None:
-        return cast("Expr | None", self._field("step"))
-
-
-class ExprContext(SyntaxNode, grammar="expr_context"):
-    __slots__ = ()
-
-
-class Load(ExprContext, grammar="Load"):
-    __slots__ = ()
-
-
-class Store(ExprContext, grammar="Store"):
-    __slots__ = ()
-
-
-class Del(ExprContext, grammar="Del"):
-    __slots__ = ()
-
-
-class BooleanOperator(SyntaxNode, grammar="boolop"):
-    __slots__ = ()
-
-
-class And(BooleanOperator, grammar="And"):
-    __slots__ = ()
-
-
-class Or(BooleanOperator, grammar="Or"):
-    __slots__ = ()
-
-
-class Operator(SyntaxNode, grammar="operator"):
-    __slots__ = ()
-
-
-class Add(Operator, grammar="Add"):
-    __slots__ = ()
-
-
-class Sub(Operator, grammar="Sub"):
-    __slots__ = ()
-
-
-class Mult(Operator, grammar="Mult"):
-    __slots__ = ()
-
-
-class MatMult(Operator, grammar="MatMult"):
-    __slots__ = ()
-
-
-class Div(Operator, grammar="Div"):
-    __slots__ = ()
-
-
-class Mod(Operator, grammar="Mod"):
-    __slots__ = ()
-
-
-class Pow(Operator, grammar="Pow"):
-    __slots__ = ()
-
-
-class LShift(Operator, grammar="LShift"):
-    __slots__ = ()
-
-
-class RShift(Operator, grammar="RShift"):
-    __slots__ = ()
-
-
-class BitOr(Operator, grammar="BitOr"):
-    __slots__ = ()
-
-
-class BitXor(Operator, grammar="BitXor"):
-    __slots__ = ()
-
-
-class BitAnd(Operator, grammar="BitAnd"):
-    __slots__ = ()
-
-
-class FloorDiv(Operator, grammar="FloorDiv"):
-    __slots__ = ()
-
-
-class UnaryOperator(SyntaxNode, grammar="unaryop"):
-    __slots__ = ()
-
-
-class Invert(UnaryOperator, grammar="Invert"):
-    __slots__ = ()
-
-
-class Not(UnaryOperator, grammar="Not"):
-    __slots__ = ()
-
-
-class UAdd(UnaryOperator, grammar="UAdd"):
-    __slots__ = ()
-
-
-class USub(UnaryOperator, grammar="USub"):
-    __slots__ = ()
-
-
-class ComparisonOperator(SyntaxNode, grammar="cmpop"):
-    __slots__ = ()
-
-
-class Eq(ComparisonOperator, grammar="Eq"):
-    __slots__ = ()
-
-
-class NotEq(ComparisonOperator, grammar="NotEq"):
-    __slots__ = ()
-
-
-class Lt(ComparisonOperator, grammar="Lt"):
-    __slots__ = ()
-
-
-class LtE(ComparisonOperator, grammar="LtE"):
-    __slots__ = ()
-
-
-class Gt(ComparisonOperator, grammar="Gt"):
-    __slots__ = ()
-
-
-class GtE(ComparisonOperator, grammar="GtE"):
-    __slots__ = ()
-
-
-class Is(ComparisonOperator, grammar="Is"):
-    __slots__ = ()
-
-
-class IsNot(ComparisonOperator, grammar="IsNot"):
-    __slots__ = ()
-
-
-class In(ComparisonOperator, grammar="In"):
-    __slots__ = ()
-
-
-class NotIn(ComparisonOperator, grammar="NotIn"):
-    __slots__ = ()
-
-
-class Comprehension(SyntaxNode, grammar="comprehension"):
-    __slots__ = ()
-    __match_args__ = ("target", "iter", "ifs", "is_async")
-
-    @property
-    def target(self) -> Expr:
-        return cast("Expr", self._field("target"))
-
-    @property
-    def iter(self) -> Expr:
-        return cast("Expr", self._field("iter"))
-
-    @property
-    def ifs(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("ifs"))
-
-    @property
-    def is_async(self) -> int:
-        return cast("int", self._field("is_async"))
-
-
-class ExceptionHandler(SpannedNode, grammar="excepthandler"):
-    __slots__ = ()
-
-
-class ExceptHandler(ExceptionHandler, grammar="ExceptHandler"):
-    __slots__ = ()
-    __match_args__ = ("type", "name", "body")
-
-    @property
-    def type(self) -> Expr | None:
-        return cast("Expr | None", self._field("type"))
-
-    @property
-    def name(self) -> str | None:
-        return cast("str | None", self._field("name"))
-
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
-
-
-class Arguments(SyntaxNode, grammar="arguments"):
-    __slots__ = ()
-    __match_args__ = ("posonlyargs", "args", "vararg", "kwonlyargs", "kw_defaults", "kwarg", "defaults")
-
-    @property
-    def posonlyargs(self) -> tuple[Arg, ...]:
-        return cast("tuple[Arg, ...]", self._field("posonlyargs"))
-
-    @property
-    def args(self) -> tuple[Arg, ...]:
-        return cast("tuple[Arg, ...]", self._field("args"))
-
-    @property
-    def vararg(self) -> Arg | None:
-        return cast("Arg | None", self._field("vararg"))
-
-    @property
-    def kwonlyargs(self) -> tuple[Arg, ...]:
-        return cast("tuple[Arg, ...]", self._field("kwonlyargs"))
-
-    @property
-    def kw_defaults(self) -> tuple[Expr | None, ...]:
-        return cast("tuple[Expr | None, ...]", self._field("kw_defaults"))
-
-    @property
-    def kwarg(self) -> Arg | None:
-        return cast("Arg | None", self._field("kwarg"))
-
-    @property
-    def defaults(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("defaults"))
-
-
-class Arg(SpannedNode, grammar="arg"):
-    __slots__ = ()
-    __match_args__ = ("arg", "annotation", "type_comment")
-
-    @property
-    def arg(self) -> str:
-        return cast("str", self._field("arg"))
-
-    @property
-    def annotation(self) -> Expr | None:
-        return cast("Expr | None", self._field("annotation"))
-
-    @property
-    def type_comment(self) -> str | None:
-        return cast("str | None", self._field("type_comment"))
-
-
-class Keyword(SpannedNode, grammar="keyword"):
-    __slots__ = ()
-    __match_args__ = ("arg", "value")
-
-    @property
-    def arg(self) -> str | None:
-        return cast("str | None", self._field("arg"))
-
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
-
-
-class Alias(SpannedNode, grammar="alias"):
-    __slots__ = ()
-    __match_args__ = ("name", "asname")
-
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
-
-    @property
-    def asname(self) -> str | None:
-        return cast("str | None", self._field("asname"))
-
-
-class WithItem(SyntaxNode, grammar="withitem"):
-    __slots__ = ()
-    __match_args__ = ("context_expr", "optional_vars")
-
-    @property
-    def context_expr(self) -> Expr:
-        return cast("Expr", self._field("context_expr"))
-
-    @property
-    def optional_vars(self) -> Expr | None:
-        return cast("Expr | None", self._field("optional_vars"))
-
-
-class MatchCase(SyntaxNode, grammar="match_case"):
-    __slots__ = ()
-    __match_args__ = ("pattern", "guard", "body")
-
-    @property
-    def pattern(self) -> Pattern:
-        return cast("Pattern", self._field("pattern"))
-
-    @property
-    def guard(self) -> Expr | None:
-        return cast("Expr | None", self._field("guard"))
-
-    @property
-    def body(self) -> tuple[Stmt, ...]:
-        return cast("tuple[Stmt, ...]", self._field("body"))
-
-
-class Pattern(SpannedNode, grammar="pattern"):
-    __slots__ = ()
-
-
-class MatchValue(Pattern, grammar="MatchValue"):
-    __slots__ = ()
-    __match_args__ = ("value",)
-
-    @property
-    def value(self) -> Expr:
-        return cast("Expr", self._field("value"))
-
-
-class MatchSingleton(Pattern, grammar="MatchSingleton"):
-    __slots__ = ()
-    __match_args__ = ("value",)
-
-    @property
-    def value(self) -> LiteralValue:
-        return cast("LiteralValue", self._field("value"))
-
-
-class MatchSequence(Pattern, grammar="MatchSequence"):
-    __slots__ = ()
-    __match_args__ = ("patterns",)
-
-    @property
-    def patterns(self) -> tuple[Pattern, ...]:
-        return cast("tuple[Pattern, ...]", self._field("patterns"))
-
-
-class MatchMapping(Pattern, grammar="MatchMapping"):
-    __slots__ = ()
-    __match_args__ = ("keys", "patterns", "rest")
-
-    @property
-    def keys(self) -> tuple[Expr, ...]:
-        return cast("tuple[Expr, ...]", self._field("keys"))
-
-    @property
-    def patterns(self) -> tuple[Pattern, ...]:
-        return cast("tuple[Pattern, ...]", self._field("patterns"))
-
-    @property
-    def rest(self) -> str | None:
-        return cast("str | None", self._field("rest"))
-
-
-class MatchClass(Pattern, grammar="MatchClass"):
-    __slots__ = ()
-    __match_args__ = ("cls", "patterns", "kwd_attrs", "kwd_patterns")
-
-    @property
-    def cls(self) -> Expr:
-        return cast("Expr", self._field("cls"))
-
-    @property
-    def patterns(self) -> tuple[Pattern, ...]:
-        return cast("tuple[Pattern, ...]", self._field("patterns"))
-
-    @property
-    def kwd_attrs(self) -> tuple[str, ...]:
-        return cast("tuple[str, ...]", self._field("kwd_attrs"))
-
-    @property
-    def kwd_patterns(self) -> tuple[Pattern, ...]:
-        return cast("tuple[Pattern, ...]", self._field("kwd_patterns"))
-
-
-class MatchStar(Pattern, grammar="MatchStar"):
-    __slots__ = ()
-    __match_args__ = ("name",)
-
-    @property
-    def name(self) -> str | None:
-        return cast("str | None", self._field("name"))
-
-
-class MatchAs(Pattern, grammar="MatchAs"):
-    __slots__ = ()
-    __match_args__ = ("pattern", "name")
-
-    @property
-    def pattern(self) -> Pattern | None:
-        return cast("Pattern | None", self._field("pattern"))
-
-    @property
-    def name(self) -> str | None:
-        return cast("str | None", self._field("name"))
-
-
-class MatchOr(Pattern, grammar="MatchOr"):
-    __slots__ = ()
-    __match_args__ = ("patterns",)
-
-    @property
-    def patterns(self) -> tuple[Pattern, ...]:
-        return cast("tuple[Pattern, ...]", self._field("patterns"))
-
-
-class TypeIgnoreNode(SyntaxNode, grammar="type_ignore"):
-    __slots__ = ()
-
-
-class TypeIgnore(TypeIgnoreNode, grammar="TypeIgnore"):
-    __slots__ = ()
-    __match_args__ = ("lineno", "tag")
-
-    @property
-    def lineno(self) -> int:
-        return cast("int", self._field("lineno"))
-
-    @property
-    def tag(self) -> str:
-        return cast("str", self._field("tag"))
-
-
-class TypeParam(SpannedNode, grammar="type_param"):
-    __slots__ = ()
-
-
-class TypeVar(TypeParam, grammar="TypeVar"):
-    __slots__ = ()
-    __match_args__ = ("name", "bound", "default_value")
-
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
-
-    @property
-    def bound(self) -> Expr | None:
-        return cast("Expr | None", self._field("bound"))
-
-    @property
-    def default_value(self) -> Expr | None:
-        return cast("Expr | None", self._field("default_value"))
-
-
-class ParamSpec(TypeParam, grammar="ParamSpec"):
-    __slots__ = ()
-    __match_args__ = ("name", "default_value")
-
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
-
-    @property
-    def default_value(self) -> Expr | None:
-        return cast("Expr | None", self._field("default_value"))
-
-
-class TypeVarTuple(TypeParam, grammar="TypeVarTuple"):
-    __slots__ = ()
-    __match_args__ = ("name", "default_value")
-
-    @property
-    def name(self) -> str:
-        return cast("str", self._field("name"))
-
-    @property
-    def default_value(self) -> Expr | None:
-        return cast("Expr | None", self._field("default_value"))
-
-
+GRAMMAR: dict[str, type[SyntaxNode]] = {
+    "mod": ModuleNode,
+    "Module": Module,
+    "Interactive": Interactive,
+    "Expression": Expression,
+    "FunctionType": FunctionType,
+    "stmt": Stmt,
+    "FunctionDef": FunctionDef,
+    "AsyncFunctionDef": AsyncFunctionDef,
+    "ClassDef": ClassDef,
+    "Return": Return,
+    "Delete": Delete,
+    "Assign": Assign,
+    "TypeAlias": TypeAlias,
+    "AugAssign": AugAssign,
+    "AnnAssign": AnnAssign,
+    "For": For,
+    "AsyncFor": AsyncFor,
+    "While": While,
+    "If": If,
+    "With": With,
+    "AsyncWith": AsyncWith,
+    "Match": Match,
+    "Raise": Raise,
+    "Try": Try,
+    "TryStar": TryStar,
+    "Assert": Assert,
+    "Import": Import,
+    "ImportFrom": ImportFrom,
+    "Global": Global,
+    "Nonlocal": Nonlocal,
+    "Expr": ExprStmt,
+    "Pass": Pass,
+    "Break": Break,
+    "Continue": Continue,
+    "expr": Expr,
+    "BoolOp": BoolOp,
+    "NamedExpr": NamedExpr,
+    "BinOp": BinOp,
+    "UnaryOp": UnaryOp,
+    "Lambda": Lambda,
+    "IfExp": IfExp,
+    "Dict": Dict,
+    "Set": Set,
+    "ListComp": ListComp,
+    "SetComp": SetComp,
+    "DictComp": DictComp,
+    "GeneratorExp": GeneratorExp,
+    "Await": Await,
+    "Yield": Yield,
+    "YieldFrom": YieldFrom,
+    "Compare": Compare,
+    "Call": Call,
+    "FormattedValue": FormattedValue,
+    "Interpolation": Interpolation,
+    "JoinedStr": JoinedStr,
+    "TemplateStr": TemplateStr,
+    "Constant": Constant,
+    "Attribute": Attribute,
+    "Subscript": Subscript,
+    "Starred": Starred,
+    "Name": Name,
+    "List": List,
+    "Tuple": Tuple,
+    "Slice": Slice,
+    "expr_context": ExprContext,
+    "Load": Load,
+    "Store": Store,
+    "Del": Del,
+    "boolop": BooleanOperator,
+    "And": And,
+    "Or": Or,
+    "operator": Operator,
+    "Add": Add,
+    "Sub": Sub,
+    "Mult": Mult,
+    "MatMult": MatMult,
+    "Div": Div,
+    "Mod": Mod,
+    "Pow": Pow,
+    "LShift": LShift,
+    "RShift": RShift,
+    "BitOr": BitOr,
+    "BitXor": BitXor,
+    "BitAnd": BitAnd,
+    "FloorDiv": FloorDiv,
+    "unaryop": UnaryOperator,
+    "Invert": Invert,
+    "Not": Not,
+    "UAdd": UAdd,
+    "USub": USub,
+    "cmpop": ComparisonOperator,
+    "Eq": Eq,
+    "NotEq": NotEq,
+    "Lt": Lt,
+    "LtE": LtE,
+    "Gt": Gt,
+    "GtE": GtE,
+    "Is": Is,
+    "IsNot": IsNot,
+    "In": In,
+    "NotIn": NotIn,
+    "comprehension": Comprehension,
+    "excepthandler": ExceptionHandler,
+    "ExceptHandler": ExceptHandler,
+    "arguments": Arguments,
+    "arg": Arg,
+    "keyword": Keyword,
+    "alias": Alias,
+    "withitem": WithItem,
+    "match_case": MatchCase,
+    "pattern": Pattern,
+    "MatchValue": MatchValue,
+    "MatchSingleton": MatchSingleton,
+    "MatchSequence": MatchSequence,
+    "MatchMapping": MatchMapping,
+    "MatchClass": MatchClass,
+    "MatchStar": MatchStar,
+    "MatchAs": MatchAs,
+    "MatchOr": MatchOr,
+    "type_ignore": TypeIgnoreNode,
+    "TypeIgnore": TypeIgnore,
+    "type_param": TypeParam,
+    "TypeVar": TypeVar,
+    "ParamSpec": ParamSpec,
+    "TypeVarTuple": TypeVarTuple,
+}
+"""The type of each grammar name."""
 __all__ = [
     "Add",
     "Alias",

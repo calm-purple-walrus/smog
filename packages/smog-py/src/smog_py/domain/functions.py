@@ -1,18 +1,11 @@
-from __future__ import annotations
-
-import ast
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import cached_property
-from typing import TYPE_CHECKING, cast
 
 from smog_py.domain import measures, syntax
-from smog_py.domain._syntax import StopAt, view
+from smog_py.domain._syntax import StopAt
 from smog_py.domain.places import Span
-
-if TYPE_CHECKING:
-    from smog_py.domain.python import File
 
 
 @dataclass(frozen=True, match_args=False)
@@ -20,13 +13,8 @@ class FunctionBody:
     """Parsed statements in source order. The span for line counting skips the leading docstring."""
 
     span: Span
-    _statements: tuple[ast.stmt, ...] = field(repr=False)
-    _file: File | None = field(default=None, repr=False, compare=False)
-
-    @cached_property
-    def statements(self) -> tuple[syntax.Stmt, ...]:
-        """Top-level statements, including the leading docstring when present."""
-        return tuple(cast(syntax.Stmt, view(stmt, self._file)) for stmt in self._statements)
+    statements: tuple[syntax.Stmt, ...] = field(repr=False)
+    """Top-level statements, including the leading docstring when present."""
 
     def walk(self, *, enter_scopes: bool = False, stop_at: StopAt | None = None) -> Iterator[syntax.SyntaxNode]:
         """Walk each statement in pre-order, stopping at nested declarations and lambdas by default."""
@@ -35,11 +23,11 @@ class FunctionBody:
 
     @cached_property
     def _nesting(self) -> int:
-        return measures.nesting(self._statements)
+        return measures.nesting(self.statements)
 
     @cached_property
     def _complexity(self) -> int:
-        return measures.complexity(self._statements)
+        return measures.complexity(self.statements)
 
     def nesting(self) -> int:
         return self._nesting

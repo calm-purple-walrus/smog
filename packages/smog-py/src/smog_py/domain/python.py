@@ -1,6 +1,5 @@
 """Python modules, their declarations, and their written imports."""
 
-import ast
 import re
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
@@ -8,14 +7,12 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from importlib.util import resolve_name
 from pathlib import PurePosixPath
-from typing import cast
 
 from smog.domain import targets
 from smog.domain.errors import DomainError
 from smog.domain.paths import CodebasePath
 from smog.domain.targets import Target
 from smog_py.domain import syntax
-from smog_py.domain._syntax import Located, view
 from smog_py.domain.comments import Comment
 from smog_py.domain.functions import FunctionBody, Parameter
 from smog_py.domain.lints import Suppression, suppressions
@@ -78,13 +75,14 @@ class _Declaration(Target):
 
     @cached_property
     def decorator_expressions(self) -> tuple[syntax.Expr, ...]:
-        """Read-only syntax for the decorators, in the same order as their written text."""
-        if self.decorators == tuple(text for text, _ in self._parsed_decorators):
-            return tuple(expression for _, expression in self._parsed_decorators)
-        # Hand-built or replaced declarations may supply only text, without file locations.
-        return tuple(
-            cast(syntax.Expr, view(ast.parse(f"({text})", mode="eval").body, None)) for text in self.decorators
-        )
+        """Read-only syntax for the decorators, in the same order as their written text.
+
+        Raise DomainError when the decorator text was not read with its syntax, as in a hand-built
+        declaration or one whose decorators were replaced.
+        """
+        if self.decorators != tuple(text for text, _ in self._parsed_decorators):
+            raise DomainError(f"the decorators of {self.path} have no parsed syntax")
+        return tuple(expression for _, expression in self._parsed_decorators)
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -308,18 +306,6 @@ class File:
         if place.column > length + 1:
             raise DomainError(f"column {place.column} is outside {place}")
         return self._line_starts[place.line - 1] + place.column - 1
-
-    def _ast_place(self, line: int, byte_offset: int) -> Place:
-        prefix = self.line_texts[line - 1].encode("utf-8")[:byte_offset]
-        return Place(self.path, line, len(prefix.decode("utf-8")) + 1)
-
-    def ast_span(self, node: Located) -> Span:
-        """Convert a node parsed from this file from UTF-8 byte offsets to character columns."""
-        assert node.end_lineno is not None and node.end_col_offset is not None
-        return Span(
-            self._ast_place(node.lineno, node.col_offset),
-            self._ast_place(node.end_lineno, node.end_col_offset),
-        )
 
     def text_of(self, span: Span) -> str:
         """Exact source between the endpoints, including intervening line endings."""
