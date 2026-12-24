@@ -1,5 +1,5 @@
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import Protocol
 
@@ -20,6 +20,9 @@ class Type:
     nothing has its form instead, such as `&mut` or `[_; 4]`."""
     arguments: "tuple[Type, ...]" = ()
     """The types it is made of, such as `PlayerAttrs` in `Vec<PlayerAttrs>` and in `&mut PlayerAttrs`."""
+    alias_path: str | None = field(default=None, compare=False)
+    """The declared alias used for an impl's self type or a trait argument, when known.
+    Local import names do not change this path. The alias does not affect type equality."""
 
     @property
     def path(self) -> str:
@@ -86,3 +89,12 @@ class Bound:
 class TypeParameter:
     name: str
     bounds: tuple[Bound, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConstParameter:
+    name: str
+
+
+type GenericParameter = TypeParameter | ConstParameter
+"""A type or const parameter in declaration order, excluding lifetimes, like Type.arguments."""
