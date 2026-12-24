@@ -6,7 +6,7 @@ from smog.domain.codebase import Codebase
 from smog.domain.paths import CodebasePath
 from smog_rs.adapters.rust_analyzer import RustAnalyzer
 from smog_rs.domain.rust import Rust
-from smog_rs.domain.types import Kind, Visibility
+from smog_rs.domain.types import ConstParameter, Kind, Visibility
 from tests.test_support.reads import field_of, type_at
 from tests.test_support.rust import DEFAULT, LIB, WITH_TESTS
 from tests.test_support.workspaces import MANIFEST, at, package, workspace
@@ -29,6 +29,70 @@ def test_a_type_definition_has_its_kind_and_is_placed_at_its_name(read: Rust, wo
 
 def test_a_type_alias_is_no_type_definition(read: Rust) -> None:
     assert [definition.name for definition in read.types if definition.name == "Outcome"] == []
+
+
+def test_impl_aliases_identify_the_declaration_even_through_a_renamed_import(
+    rust_analyzer: RustAnalyzer, tmp_path: Path
+) -> None:
+    source = """
+        pub mod units {
+            pub struct Amount<T>(pub T);
+            pub type Weight = Amount<u64>;
+            pub type Length = Amount<u64>;
+        }
+        use units::Weight as LocalName;
+        pub struct Packet;
+        impl From<LocalName> for Packet {
+            fn from(_: LocalName) -> Self { Packet }
+        }
+        impl From<Packet> for units::Length {
+            fn from(_: Packet) -> Self { units::Amount(0) }
+        }
+    """
+    read = rust_analyzer.code(package(tmp_path, {LIB: source}), DEFAULT, CodebasePath("Cargo.toml"))
+    encode, decode = read.implementations
+    (weight,) = encode.trait_arguments
+    assert weight.alias_path == "app::units::Weight"
+    assert decode.type.alias_path == "app::units::Length"
+    assert encode.type.alias_path is None and decode.trait_arguments[0].alias_path is None
+    assert weight == decode.type
+    assert weight.path == "app::units::Amount<u64>"
+    assert read.definition_of(weight) is type_at(read, "app::units::Amount")
+
+
+def test_mixed_parameters_preserve_declaration_order_on_types_and_impls(
+    rust_analyzer: RustAnalyzer, tmp_path: Path
+) -> None:
+    source = """
+        pub struct Buffer<'a, const N: usize, T, const M: usize>(pub &'a T);
+        impl<'a, const X: usize, const Y: usize, U> Buffer<'a, X, U, Y> {}
+    """
+    read = rust_analyzer.code(package(tmp_path, {LIB: source}), DEFAULT, CodebasePath("Cargo.toml"))
+    buffer = type_at(read, "app::Buffer")
+    (impl,) = read.implementations
+    assert [p.name for p in buffer.generic_parameters] == ["N", "T", "M"]
+    assert [p.name for p in buffer.generic_parameters if isinstance(p, ConstParameter)] == ["N", "M"]
+    assert [p.name for p in impl.generic_parameters] == ["X", "Y", "U"]
+    assert [p.name for p in buffer.type_parameters] == ["T"]
+    assert [p.name for p in impl.type_parameters] == ["U"]
+
+
+def test_aliases_follow_trait_argument_positions_past_lifetimes_and_consts(
+    rust_analyzer: RustAnalyzer, tmp_path: Path
+) -> None:
+    source = """
+        pub mod shapes {
+            pub type Edge = u32;
+            pub trait Draw<'a, const N: usize, T, U> {}
+        }
+        pub struct Canvas;
+        impl<'a> shapes::Draw<'a, 3, shapes::Edge, Vec<shapes::Edge>> for Canvas {}
+    """
+    read = rust_analyzer.code(package(tmp_path, {LIB: source}), DEFAULT, CodebasePath("Cargo.toml"))
+    (impl,) = read.implementations
+    (trait,) = read.crates[0].traits
+    assert [p.name for p in trait.generic_parameters] == ["N", "T", "U"]
+    assert [arg.alias_path for arg in impl.trait_arguments] == [None, "app::shapes::Edge", None]
 
 
 def test_a_field_has_its_name_its_place_and_its_visibility(read: Rust, workshop: Codebase) -> None:

@@ -30,7 +30,7 @@ from smog_rs.domain.functions import Parameter, SelfParameter, Test
 from smog_rs.domain.lints import LintLevel, Suppression, Switches
 from smog_rs.domain.measures import clippy_lines, cognitive_complexity, split_lines
 from smog_rs.domain.places import PathOccurrence, Place, Span, Token
-from smog_rs.domain.types import Kind, Type, TypeParameter, Visibility
+from smog_rs.domain.types import GenericParameter, Kind, Type, TypeParameter, Visibility
 
 _RESULT = "core::result::Result"
 
@@ -87,6 +87,7 @@ class TypeDefinition(Target):
     """The path of the module that declares it."""
     kind: Kind
     type_parameters: tuple[TypeParameter, ...] = ()
+    generic_parameters: tuple[GenericParameter, ...] = ()
     fields: tuple[Field, ...] = ()
     """The fields of a struct or a union. An enum has none: its variants hold them."""
     variants: tuple[Variant, ...] = ()
@@ -124,6 +125,7 @@ class Function(Target):
     self_parameter: SelfParameter | None = None
     parameters: tuple[Parameter, ...] = ()
     type_parameters: tuple[TypeParameter, ...] = ()
+    generic_parameters: tuple[GenericParameter, ...] = ()
     returns: Type | None = None
     """None for a function that returns nothing."""
     body: BlockExpression | None = None
@@ -239,6 +241,7 @@ class TypeAlias:
     span: Span
     name: str
     type_parameters: tuple[TypeParameter, ...] = ()
+    generic_parameters: tuple[GenericParameter, ...] = ()
     type: Type | None = None
     """None in a trait that gives it no type."""
     visibility: Visibility | None
@@ -284,6 +287,7 @@ class Trait(TraitReference):
 
     span: Span
     type_parameters: tuple[TypeParameter, ...] = ()
+    generic_parameters: tuple[GenericParameter, ...] = ()
     items: tuple[AssociatedItem, ...] = ()
     """What it declares, in the order written. Nothing of a trait from outside."""
     visibility: Visibility = Visibility.PRIVATE
@@ -304,6 +308,7 @@ class Implementation:
 
     span: Span
     type_parameters: tuple[TypeParameter, ...] = ()
+    generic_parameters: tuple[GenericParameter, ...] = ()
     type: Type
     """The type it is for."""
     trait_path: str | None = None

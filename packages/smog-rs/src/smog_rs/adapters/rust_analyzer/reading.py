@@ -8,6 +8,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from typing import TypedDict
 
 import rust_analyzer as ra
 
@@ -45,7 +46,7 @@ from smog_rs.domain.rust import (
     Use,
     Variant,
 )
-from smog_rs.domain.types import Bound, Kind, Type, TypeParameter, Visibility
+from smog_rs.domain.types import Bound, ConstParameter, GenericParameter, Kind, Type, TypeParameter, Visibility
 
 _IGNORE, _SHOULD_PANIC = "ignore", "should_panic"
 _LIBRARY, _BINARY, _BUILD_SCRIPT = "library", "binary", "build script"
@@ -136,6 +137,11 @@ class _ReadModule:
         if self.within is not None:
             return f"{self.within}::{self.name}"
         return self.name if self.built_as is None else f"{self.name} ({self.built_as})"
+
+
+class _Parameters(TypedDict):
+    type_parameters: tuple[TypeParameter, ...]
+    generic_parameters: tuple[GenericParameter, ...]
 
 
 class Reading:
@@ -404,7 +410,7 @@ class Reading:
             return Trait(
                 path=path,
                 span=span,
-                type_parameters=self._parameters(ra.GenericDef.from_Trait(trait)),
+                **self._parameters(ra.GenericDef.from_Trait(trait)),
                 items=self._associated(node, module, path, None, False, trait.items(self._database)),
                 visibility=_visibility(trait.visibility(self._database), module.read),
                 attributes=attrs,
@@ -478,7 +484,6 @@ class Reading:
             name = _text_of(node, "NAME") or "_"
             if (ast_alias := ra.AstTypeAlias.cast(node)) is not None:
                 alias = self._code.to_def(ast_alias)
-                parameters = self._parameters(ra.GenericDef.from_TypeAlias(alias)) if alias else ()
                 has_type = any(ra.AstType.cast(child) for child in node.children())
                 declared_type = (
                     self._type(alias.ty(self._database), module.crate, aliases) if has_type and alias else None
@@ -486,7 +491,7 @@ class Reading:
                 return TypeAlias(
                     span=span,
                     name=name,
-                    type_parameters=parameters,
+                    **self._parameters(ra.GenericDef.from_TypeAlias(alias) if alias else None),
                     type=declared_type,
                     visibility=_visibility(alias.visibility(self._database), module.read)
                     if has_visibility and alias
@@ -619,14 +624,22 @@ class Reading:
         name = None if written is None else written.name()
         return None if name is None else self._sources.place(name.syntax())
 
-    def _parameters(self, definition: ra.GenericDef) -> tuple[TypeParameter, ...]:
-        return tuple(
-            TypeParameter(
-                parameter.name(self._database).as_str(),
-                tuple(Bound(self._path_of_trait(bound)) for bound in parameter.trait_bounds(self._database)),
-            )
-            for each in definition.type_or_const_params(self._database)
-            if (parameter := each.as_type_param(self._database)) is not None
+    def _parameters(self, definition: ra.GenericDef | None) -> _Parameters:
+        ordered: list[GenericParameter] = []
+        parameters = definition.type_or_const_params(self._database) if definition else ()
+        for each in parameters:
+            if (parameter := each.as_type_param(self._database)) is not None:
+                bounds = tuple(Bound(self._path_of_trait(bound)) for bound in parameter.trait_bounds(self._database))
+                ordered.append(TypeParameter(parameter.name(self._database).as_str(), bounds))
+            else:
+                # The bindings expose a const parameter's name through its syntax node.
+                source = self._code.source(each)
+                if source and (name := _text_of(source.syntax().value, "NAME")):
+                    ordered.append(ConstParameter(name.removeprefix("r#")))
+        return _Parameters(
+            type_parameters=tuple(p for p in ordered if isinstance(p, TypeParameter)),
+            # The implicit Self of a trait has no corresponding argument in Implementation.trait_arguments.
+            generic_parameters=tuple(p for p in ordered if p.name != "Self"),
         )
 
     def _definition(self, module: _ReadModule, read: ra.Adt, node: ra.SyntaxNode) -> TypeDefinition | None:
@@ -641,7 +654,7 @@ class Reading:
             name=read.name(self._database).as_str(),
             within=module.path,
             kind=Kind.STRUCT if struct else Kind.ENUM if enum else Kind.UNION,
-            type_parameters=self._parameters(ra.GenericDef.from_Adt(read)),
+            **self._parameters(ra.GenericDef.from_Adt(read)),
             fields=tuple(self._fields(fields, module, False)),
             variants=tuple(self._variants(enum, module)) if enum else (),
             visibility=_visibility(read.visibility(self._database), module.read),
@@ -705,6 +718,16 @@ class Reading:
 
     # ---------------------------------------------------------------- implementations and functions
 
+    def _with_alias(self, resolved: Type, written: ra.SyntaxNode) -> Type:
+        """Only the outer type can name the alias. A nested alias belongs to a different argument."""
+        node = _child(written, "PATH")
+        path = ra.AstPath.cast(node) if node else None
+        resolution = self._code.resolve_path(path) if path else None
+        definition = resolution.as_Def() if resolution else None
+        if definition and definition.as_TypeAlias():
+            return replace(resolved, alias_path=self._canonical_name(definition))
+        return resolved
+
     def _implementation(
         self, read: ra.Impl, module: _ReadModule, node: ra.SyntaxNode, *, derived: bool = False
     ) -> Implementation:
@@ -713,14 +736,23 @@ class Reading:
         reference = read.trait_ref(self._database)
         written = None if reference is None else str(reference.display(self._database, within.shown_for))
         span = self._sources.span(node)
+        self_type = self._type(read.self_ty(self._database), within)
+        arguments = list(self._trait_arguments(reference, written, within)) if reference and written else []
+        if not derived:
+            # The resolved trait reference has already expanded aliases. Resolve the written paths separately.
+            header = [child for child in node.children() if ra.AstType.cast(child)]
+            if header:
+                self_type = self._with_alias(self_type, header[-1])
+            if len(header) == 2:
+                for index, argument in enumerate(_written_trait_arguments(header[0])):
+                    if index < len(arguments):
+                        arguments[index] = self._with_alias(arguments[index], argument)
         implementation = Implementation(
             span=replace(span, from_expansion=True) if derived else span,
-            type=self._type(read.self_ty(self._database), within),
-            type_parameters=() if derived else self._parameters(ra.GenericDef.from_Impl(read)),
+            type=self_type,
+            **self._parameters(None if derived else ra.GenericDef.from_Impl(read)),
             trait_path=None if implemented is None else self._path_of_trait(implemented),
-            trait_arguments=()
-            if reference is None or written is None
-            else tuple(self._trait_arguments(reference, written, within)),
+            trait_arguments=tuple(arguments),
             attributes=() if derived else self._attributes(node, within),
             documentation="" if derived else _docs(read.hir_docs(self._database)),
         )
@@ -806,7 +838,7 @@ class Reading:
             within=within,
             self_parameter=self_parameter,
             parameters=tuple(parameters),
-            type_parameters=self._parameters(ra.GenericDef.from_Function(read)),
+            **self._parameters(ra.GenericDef.from_Function(read)),
             returns=self._returned(returned or read.ret_type(self._database), module.crate, aliases),
             body=reader.block(block) if block else None,
             is_async=read.is_async(self._database),
@@ -996,6 +1028,17 @@ def _cargo_target(kind: ra.TargetKind) -> str | None:
         (kind.as_BuildScript(), _BUILD_SCRIPT),
     )
     return next((target for is_kind, target in kinds if is_kind), None)
+
+
+def _written_trait_arguments(trait: ra.SyntaxNode) -> Iterator[ra.SyntaxNode]:
+    """Keep the same positions as _trait_arguments, including consts and excluding lifetimes."""
+    path = _child(trait, "PATH")
+    segment = _child(path, "PATH_SEGMENT") if path else None
+    arguments = _child(segment, "GENERIC_ARG_LIST") if segment else None
+    if arguments:
+        for argument in arguments.children():
+            if repr(argument.kind()) in ("TYPE_ARG", "CONST_ARG"):
+                yield _child(argument, "PATH_TYPE") or argument
 
 
 def _child(node: ra.SyntaxNode, kind: str) -> ra.SyntaxNode | None:
